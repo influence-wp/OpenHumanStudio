@@ -1,0 +1,1573 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OpenHumanStudio v4.0 — 工业级参数化人体/人脸训练框架、算法原理与私有数据规范</title>
+<style>
+  :root {
+    --bg: #f7f9fc;
+    --surface: #ffffff;
+    --surface-2: #f0f4fa;
+    --border: #dce3ef;
+    --text: #1c2433;
+    --muted: #5a6780;
+    --accent: #1d5fd6;
+    --accent-soft: #eaf1ff;
+    --code-bg: #151a24;
+    --code-text: #e4ecfa;
+    --math-bg: #f8faff;
+    --math-border: #b8cdf5;
+    --ok: #137a46;
+    --warn: #b45309;
+  }
+  body.dark {
+    --bg: #0d1117;
+    --surface: #151b24;
+    --surface-2: #1c2432;
+    --border: #2a3447;
+    --text: #e6edf8;
+    --muted: #93a3be;
+    --accent: #68a4ff;
+    --accent-soft: #1a2842;
+    --code-bg: #0a0d13;
+    --code-text: #dbe7fc;
+    --math-bg: #131c2b;
+    --math-border: #2e456e;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.72;
+    display: flex;
+    min-height: 100vh;
+  }
+  /* Sidebar TOC */
+  nav.toc {
+    width: 300px;
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 22px 18px;
+  }
+  .toc-brand { font-size: 16px; font-weight: 800; color: var(--accent); margin-bottom: 4px; }
+  .toc-sub { font-size: 11px; color: var(--muted); margin-bottom: 14px; }
+  .theme-btn {
+    width: 100%; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text); font-size: 12px; cursor: pointer; margin-bottom: 16px;
+  }
+  .toc ul { list-style: none; }
+  .toc li { margin: 4px 0; }
+  .toc a {
+    display: block; text-decoration: none; color: var(--text); font-size: 13px;
+    padding: 5px 8px; border-radius: 6px; transition: background 0.15s;
+  }
+  .toc a:hover { background: var(--accent-soft); color: var(--accent); }
+  .toc .ch { font-weight: 700; margin-top: 10px; }
+  .toc .sec { padding-left: 18px; font-size: 12px; color: var(--muted); }
+
+  /* Main Content */
+  main {
+    flex: 1;
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 36px 46px 80px;
+  }
+  header.hero {
+    background: linear-gradient(135deg, #16233d 0%, #1d428a 100%);
+    color: #fff;
+    border-radius: 14px;
+    padding: 32px 36px;
+    margin-bottom: 34px;
+    box-shadow: 0 10px 30px rgba(20, 45, 95, 0.18);
+  }
+  header.hero h1 { font-size: 28px; letter-spacing: -0.3px; margin-bottom: 10px; }
+  header.hero p { color: #d6e4ff; font-size: 14px; max-width: 820px; }
+  .meta-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .pill { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.22); padding: 3px 10px; border-radius: 999px; font-size: 11px; color: #eef5ff; }
+
+  section.chapter {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px 32px;
+    margin-bottom: 28px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+  }
+  h2 {
+    font-size: 21px; color: var(--accent); border-bottom: 2px solid var(--accent-soft);
+    padding-bottom: 8px; margin-bottom: 18px;
+  }
+  h3 { font-size: 16px; margin: 22px 0 10px; color: var(--text); }
+  h4 { font-size: 14px; margin: 14px 0 6px; color: var(--muted); }
+  p { margin: 8px 0; font-size: 14px; }
+  ul, ol { margin: 8px 0 12px 22px; font-size: 14px; }
+  li { margin: 4px 0; }
+
+  /* Equation & Derivation Boxes */
+  .eq-box {
+    background: var(--math-bg);
+    border: 1px solid var(--math-border);
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin: 14px 0;
+    overflow-x: auto;
+  }
+  .eq-title { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--accent); letter-spacing: 0.4px; margin-bottom: 6px; }
+  .eq {
+    font-family: "Cambria Math", "STIX Two Math", "Times New Roman", serif;
+    font-size: 16px;
+    line-height: 1.85;
+    color: var(--text);
+  }
+  .eq .var { font-style: italic; }
+  .eq .mat { font-weight: 700; font-style: normal; }
+  .eq .sub { font-size: 0.72em; vertical-align: sub; }
+  .eq .sup { font-size: 0.72em; vertical-align: super; }
+  .eq-note { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+
+  /* Code & Pseudocode */
+  pre {
+    background: var(--code-bg);
+    color: var(--code-text);
+    border-radius: 8px;
+    padding: 14px 16px;
+    overflow-x: auto;
+    font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.55;
+    margin: 12px 0;
+  }
+  code {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-size: 12.5px;
+  }
+  pre code { background: none; border: none; padding: 0; }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; }
+  th, td { border: 1px solid var(--border); padding: 9px 11px; text-align: left; vertical-align: top; }
+  th { background: var(--surface-2); font-weight: 700; color: var(--text); }
+  tr:nth-child(even) td { background: rgba(125,145,180,0.03); }
+
+  /* Diagram Frames */
+  .diagram-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    margin: 18px 0;
+    text-align: center;
+  }
+  .diagram-card svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+  .diagram-cap { font-size: 12px; color: var(--muted); margin-top: 10px; }
+
+  /* Callout & Intuition Boxes */
+  .callout {
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin: 14px 0;
+    font-size: 13.5px;
+    background: var(--accent-soft);
+    border-left: 4px solid var(--accent);
+  }
+  .intuition {
+    border-radius: 8px;
+    padding: 11px 15px;
+    margin: 10px 0 12px;
+    font-size: 13.5px;
+    background: rgba(19, 122, 70, 0.07);
+    border: 1px solid rgba(19, 122, 70, 0.22);
+    border-left: 4px solid var(--ok);
+    line-height: 1.72;
+  }
+  body.dark .intuition {
+    background: rgba(74, 222, 128, 0.08);
+    border-color: rgba(74, 222, 128, 0.24);
+  }
+  .intuition strong { color: var(--ok); }
+  .warn-box {
+    border-radius: 8px;
+    padding: 11px 15px;
+    margin: 10px 0 12px;
+    font-size: 13.5px;
+    background: rgba(180, 83, 9, 0.07);
+    border: 1px solid rgba(180, 83, 9, 0.24);
+    border-left: 4px solid var(--warn);
+  }
+  .eq-note {
+    font-size: 12.8px;
+    color: var(--muted);
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px dashed var(--math-border);
+    line-height: 1.65;
+  }
+  .eq-note b, .eq-note strong { color: var(--text); }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0; }
+  .mini-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+  .metric-val { font-size: 22px; font-weight: 800; color: var(--accent); }
+  .metric-lbl { font-size: 12px; color: var(--muted); }
+  @media (max-width: 960px) {
+    nav.toc { display: none; }
+    main { padding: 20px; }
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+
+  math { font-family: "Cambria Math", "STIX Two Math", math; font-size: 1.1em; }
+  .eq-box:has(math) { padding: 12px 16px; line-height: normal; }
+  .eq-box .katex { display:block; min-width:max-content; }
+  .eq-box math { margin: 0.28em auto; font-size: 18px; }
+  .chapter h4[id] { color:var(--accent); margin-top: 22px; }
+</style>
+</head>
+<body>
+
+<nav class="toc">
+  <div class="toc-brand">OpenHumanStudio v4.0</div>
+  <div class="toc-sub">通俗图解 · 严谨推导 · 训练与数据规范</div>
+  <button class="theme-btn" onclick="document.body.classList.toggle('dark')">切换 浅色 / 深色 主题</button>
+  <ul>
+    <li class="ch"><a href="#ch1">1. 系统总览与 MetaHuman 对标</a></li>
+    <li class="sec"><a href="#ch1-arch">1.1 全链路工业架构图</a></li>
+    <li class="sec"><a href="#ch1-map">1.2 UE 5.9 源码逐模块对照</a></li>
+
+    <li class="ch"><a href="#ch2">2. 私有数据库与模型包规范 v2.0</a></li>
+    <li class="sec"><a href="#ch2-coord">2.1 坐标系、单位与正交变换证明</a></li>
+    <li class="sec"><a href="#ch2-dir">2.2 私有数据库目录与 Manifest</a></li>
+    <li class="sec"><a href="#ch2-pkg">2.3 Body/Face 模型包二进制契约</a></li>
+    <li class="sec"><a href="#ch2-val">2.4 训练前机检门禁</a></li>
+
+    <li class="ch"><a href="#ch3">3. 可微运动学、蒙皮与矫正算子</a></li>
+    <li class="sec"><a href="#ch3-notation">3.0 全文数学符号与维度总表</a></li>
+    <li class="sec"><a href="#ch3-lbs">3.1 欧拉角约定、FK、LBS 与逆蒙皮完整推导</a></li>
+    <li class="sec"><a href="#ch3-rbf">3.2 四元数 RBF 姿态矫正求解器</a></li>
+    <li class="sec"><a href="#ch3-ts">3.3 Swing-Twist 与 Shortest-Arc 朝向</a></li>
+
+    <li class="ch"><a href="#ch4">4. 工业级 Body 模型与训练流程</a></li>
+    <li class="sec"><a href="#body-math">4.0 三个核心数学工具直觉（PCA/回归/正则）</a></li>
+    <li class="sec"><a href="#ch4-je">4.1 关节估计（NNLS）与 27 分区归属</a></li>
+    <li class="sec"><a href="#ch4-pca">4.2 自底向上白化两级 PCA 与 guiToRaw</a></li>
+    <li class="sec"><a href="#ch4-skel">4.3 骨架与软组织耦合及骨长比例</a></li>
+    <li class="sec"><a href="#ch4-spca">4.4 自适应蒙皮与 RBF 姿态矫正训练</a></li>
+    <li class="sec"><a href="#ch4-meas">4.5 分阶段测量约束反解（Sym→GUI→Raw）</a></li>
+    <li class="sec"><a href="#ch4-humanoit">4.6 Humanoit 扩展：Auto-Pin/Stable Fat/比例雕塑/AIST</a></li>
+
+    <li class="ch"><a href="#ch5">5. 工业级 Face、逆向 RigLogic 与 GeneCode</a></li>
+    <li class="sec"><a href="#ch5-pbm">5.1 16 分区联合 PatchBlendModel</a></li>
+    <li class="sec"><a href="#ch5-rl">5.2 OpenRigLogic 控制曲线计算图</a></li>
+    <li class="sec"><a href="#ch5-rev">5.3 逆向 RigLogic 编译（骨骼+残差+PSD）</a></li>
+    <li class="sec"><a href="#ch5-gc">5.4 GeneCode 跨身份个性化表情标定</a></li>
+    <li class="sec"><a href="#ch5-warp">5.5 球面闭眼、MetaHuman 牙齿与细节迁移</a></li>
+    <li class="sec"><a href="#ch5-humanoit">5.6 Humanoit 脸部交互：3D Markers/RBF/视线追踪</a></li>
+
+    <li class="ch"><a href="#ch6">6. Mesh Conform 与跨 Rig 动画驱动</a></li>
+    <li class="sec"><a href="#verify-math">6.0 训练后验证与误差定义</a></li>
+    <li class="sec"><a href="#ch6-conf">6.1 粗到细三阶段 Conform 与自定义静息姿态保留</a></li>
+    <li class="sec"><a href="#ch6-anim">6.2 逆向曲线求解与实时跨 Rig 重定向</a></li>
+
+    <li class="ch"><a href="#ch7">7. 实测精度报告与私有库迁移指南</a></li>
+
+    <li class="ch"><a href="#ch8">8. 双轨统一架构：人形与非人形角色</a></li>
+    <li class="sec"><a href="#ch8-arch">8.1 双轨共享底座与边界划分</a></li>
+    <li class="sec"><a href="#ch8-organ">8.2 OrganSpec 任意非对称器官声明</a></li>
+    <li class="sec"><a href="#ch8-n1">8.3 单母模 (N=1) vs 多变体 (N≥2) 雕塑方程</a></li>
+    <li class="sec"><a href="#ch8-demo">8.4 独眼单耳独角怪兽实测与跨物种重定向</a></li>
+  </ul>
+</nav>
+
+<main>
+  <header class="hero">
+    <h1>OpenHumanStudio v4.0 技术白皮书与工业规范</h1>
+    <p>
+      一套<strong>拓扑无关、骨架无关、完全脱离 Unreal Engine 运行</strong>的工业级参数化人体/人脸/非人形角色训练、Conform 配准、交互雕塑、一键重生成 Rig 与 OpenRigLogic 动画驱动框架。算法 1:1 对标 UE 5.9 MetaHuman CoreTechLib 源码，并完整集成 Humanoit 的 Auto-Pin 测量约束、比例/胸臀雕塑、36 关键点 3D 拖拽捏脸、Wendland RBF 与实时眼球追踪控制。
+    </p>
+    <div class="meta-pills">
+      <span class="pill">OpenHumanStudio v4.0 · Schema v2.0</span>
+      <span class="pill">PyTorch 2.5 Differentiable Core</span>
+      <span class="pill">Body: Meta MHR v1.2.2 · 18,439v · 181 Bones (54 bd_* · 52 贴表 0.00mm) · 27 Regions</span>
+      <span class="pill">Face: 16 Patches · 64 Bones · 36 3D Markers · 52 ARKit FACS + PSD + GeneCode</span>
+      <span class="pill">Humanoit Extensions: Auto-Pin · Stable Fat · AIST Survey · Wendland RBF · Eye Motion</span>
+      <span class="pill">Dual-Track: Humanoid + Creature · 60FPS Studio · glTF 2.0 Export</span>
+    </div>
+  </header>
+
+  <!-- ==================== CH 1 ==================== -->
+  <section class="chapter" id="ch1">
+    <h2>1. 系统总览与 MetaHuman 工业架构对标</h2>
+    <p>
+      传统开源人体/人脸模型（如 SMPL-X、FLAME）通常把网格顶点数、骨骼层级与驱动方式写死在模型中，难以直接适配游戏/影视团队自研的私有拓扑、美术风格或自定义绑定骨架；而 Epic MetaHuman 虽然拥有业内最完备的参数化捏体、捏脸与 RigLogic 运行时体系，却深度耦合在 Unreal Engine 插件与封闭资产格式（DNA / 预编译二进制模型）中。
+    </p>
+    <p>
+      <strong>OpenHumanStudio v3.5</strong> 的设计哲学是<strong>“算法内核标准化，拓扑骨架数据化”</strong>：将所有网格拓扑、骨骼树、解剖软掩码、测量轮廓、RBF/Twist-Swing 规则、FACS 曲线图全部抽象进可替换的 <code>ArchetypeSpec</code>，使同一套训练、Conform、重绑与动画驱动引擎可以无缝切换于开源基准（Meta MHR v1.2.2、MakeHuman Head）与任意私有数据库之间。
+    </p>
+
+    <div class="diagram-card" id="ch1-arch">
+      <svg viewBox="0 0 980 285" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#4f7fe8" />
+          </marker>
+        </defs>
+        <rect x="10" y="15" width="165" height="250" rx="10" fill="#eaf1ff" stroke="#4f7fe8" stroke-width="1.6"/>
+        <text x="92" y="40" text-anchor="middle" font-size="13" font-weight="700" fill="#163a82">1. 数据与母模规范</text>
+        <rect x="24" y="56" width="137" height="44" rx="6" fill="#fff" stroke="#99b6f0"/>
+        <text x="92" y="75" text-anchor="middle" font-size="11" font-weight="700" fill="#1c2433">ArchetypeSpec</text>
+        <text x="92" y="91" text-anchor="middle" font-size="10" fill="#5a6780">拓扑·骨架·分区·Rig图</text>
+        <rect x="24" y="112" width="137" height="58" rx="6" fill="#fff" stroke="#99b6f0"/>
+        <text x="92" y="131" text-anchor="middle" font-size="11" font-weight="700" fill="#1c2433">数据源适配器</text>
+        <text x="92" y="147" text-anchor="middle" font-size="10" fill="#5a6780">私有库 CustomFolder</text>
+        <text x="92" y="161" text-anchor="middle" font-size="10" fill="#5a6780">Meta MHR / MakeHuman</text>
+        <rect x="24" y="184" width="137" height="64" rx="6" fill="#137a46" stroke="#0d5c33"/>
+        <text x="92" y="206" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">DatasetValidator</text>
+        <text x="92" y="222" text-anchor="middle" font-size="10" fill="#d4fce6">拓扑·无环·归一化</text>
+        <text x="92" y="236" text-anchor="middle" font-size="10" fill="#d4fce6">训练前强制机检门禁</text>
+
+        <line x1="175" y1="140" x2="205" y2="140" stroke="#4f7fe8" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="208" y="15" width="245" height="250" rx="10" fill="#f2f7ff" stroke="#4f7fe8" stroke-width="1.6"/>
+        <text x="330" y="40" text-anchor="middle" font-size="13" font-weight="700" fill="#163a82">2. 离线可微训练框架 (GPU)</text>
+        <rect x="222" y="54" width="217" height="92" rx="7" fill="#fff" stroke="#99b6f0"/>
+        <text x="330" y="72" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d5fd6">BodyTrainer v2</text>
+        <text x="330" y="88" text-anchor="middle" font-size="10" fill="#374357">• JointEstimator (V·M_jv·M_jj)</text>
+        <text x="330" y="103" text-anchor="middle" font-size="10" fill="#374357">• 全局+19区 Shape PCA + 语义映射</text>
+        <text x="330" y="118" text-anchor="middle" font-size="10" fill="#374357">• 蒙皮 SparsePCA + RBF SparsePCA</text>
+        <text x="330" y="133" text-anchor="middle" font-size="10" fill="#374357">• 10 维骨骼比例 + 测量先验</text>
+
+        <rect x="222" y="158" width="217" height="94" rx="7" fill="#fff" stroke="#99b6f0"/>
+        <text x="330" y="176" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d5fd6">FaceTrainer v2</text>
+        <text x="330" y="192" text-anchor="middle" font-size="10" fill="#374357">• 16 PatchBlendModel [Joints; Verts]</text>
+        <text x="330" y="207" text-anchor="middle" font-size="10" fill="#374357">• 逆向 RigLogic 编译器 (52 FACS+PSD)</text>
+        <text x="330" y="222" text-anchor="middle" font-size="10" fill="#374357">• 面部蒙皮 SparsePCA + 语义映射</text>
+        <text x="330" y="237" text-anchor="middle" font-size="10" fill="#374357">• Per-Region GeneCode 岭回归空间</text>
+
+        <line x1="453" y1="140" x2="483" y2="140" stroke="#4f7fe8" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="486" y="15" width="228" height="250" rx="10" fill="#fff8eb" stroke="#d97706" stroke-width="1.6"/>
+        <text x="600" y="40" text-anchor="middle" font-size="13" font-weight="700" fill="#9a4b00">3. 捏人 · Conform · 重绑</text>
+        <rect x="500" y="56" width="200" height="58" rx="6" fill="#fff" stroke="#f3c078"/>
+        <text x="600" y="75" text-anchor="middle" font-size="11" font-weight="700" fill="#1c2433">Body / Face Conformer</text>
+        <text x="600" y="91" text-anchor="middle" font-size="10" fill="#5a6780">粗对齐 → 可微 ICP → 拉普拉斯精修</text>
+        <text x="600" y="105" text-anchor="middle" font-size="10" fill="#5a6780">支持任意异构拓扑输入 Mesh</text>
+
+        <rect x="500" y="124" width="200" height="58" rx="6" fill="#fff" stroke="#f3c078"/>
+        <text x="600" y="143" text-anchor="middle" font-size="11" font-weight="700" fill="#1c2433">CharacterEditor &amp; 3D Studio</text>
+        <text x="600" y="159" text-anchor="middle" font-size="10" fill="#5a6780">二进制 Float32 60FPS 实时雕塑</text>
+        <text x="600" y="173" text-anchor="middle" font-size="10" fill="#5a6780">围度反解 · Gizmo · 蒙皮热力图</text>
+
+        <rect x="500" y="192" width="200" height="60" rx="6" fill="#fff" stroke="#f3c078"/>
+        <text x="600" y="211" text-anchor="middle" font-size="11" font-weight="700" fill="#1c2433">RigRegenerator</text>
+        <text x="600" y="227" text-anchor="middle" font-size="10" fill="#5a6780">重算 BindPose · 蒙皮 · RBF · GeneCode</text>
+        <text x="600" y="241" text-anchor="middle" font-size="10" fill="#5a6780">TPS 体素迁移附属件 + 形变迁移</text>
+
+        <line x1="714" y1="140" x2="744" y2="140" stroke="#4f7fe8" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="747" y="15" width="222" height="250" rx="10" fill="#eefcf3" stroke="#15803d" stroke-width="1.6"/>
+        <text x="858" y="40" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">4. 运行时驱动与跨引擎导出</text>
+        <rect x="761" y="56" width="194" height="62" rx="6" fill="#fff" stroke="#86efac"/>
+        <text x="858" y="75" text-anchor="middle" font-size="11" font-weight="700" fill="#1c2433">OpenRigLogic Runtime</text>
+        <text x="858" y="91" text-anchor="middle" font-size="10" fill="#5a6780">GUI → Raw → RBF/ML/PSD</text>
+        <text x="858" y="106" text-anchor="middle" font-size="10" fill="#5a6780">→ 骨骼 + BS + 皱纹权重</text>
+
+        <rect x="761" y="128" width="194" height="58" rx="6" fill="#fff" stroke="#86efac"/>
+        <text x="858" y="147" text-anchor="middle" font-size="11" font-weight="700" fill="#1c2433">Anim Driver &amp; Retargeter</text>
+        <text x="858" y="163" text-anchor="middle" font-size="10" fill="#5a6780">ARKit/FACS 曲线播放 · 逆向拟合</text>
+        <text x="858" y="177" text-anchor="middle" font-size="10" fill="#5a6780">跨 Rig MLP 实时重定向 (&lt;0.5ms)</text>
+
+        <rect x="761" y="196" width="194" height="56" rx="6" fill="#16233d" stroke="#16233d"/>
+        <text x="858" y="216" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">标准化工业资产导出</text>
+        <text x="858" y="233" text-anchor="middle" font-size="10" fill="#bdd3ff">.openrig (完整图) + .glb (glTF 2.0)</text>
+        <text x="858" y="246" text-anchor="middle" font-size="9.5" fill="#94b5f5">Blender / Three.js / Unity / Godot</text>
+      </svg>
+      <div class="diagram-cap">图 1-1：OpenHumanStudio v2.0 工业级端到端全链路架构（零 UE 依赖，全拓扑可替换）</div>
+    </div>
+
+    <h3 id="ch1-map">1.2 与 UE 5.9 MetaHuman CoreTechLib 源码逐模块对标</h3>
+    <table>
+      <thead>
+        <tr><th>功能域</th><th>UE 5.9 MetaHuman 源码模块</th><th>OpenHumanStudio v2.0 对应实现</th><th>拓扑无关化升级</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>关节线性回归与朝向</td><td><code>BodyJointEstimator.cpp</code> (<code>V*jvm*jjm</code> + <code>FixJointOrients</code>)</td><td><code>core/joint_estimator.py</code> + <code>core/skinning.py</code></td><td>支持任意 <code>SkeletonSpec</code>（Core / Surface / Dependent 分类 + 自定义 Aim 规则）</td></tr>
+        <tr><td>参数化体型编辑与测量</td><td><code>BodyShapeEditor.cpp</code> (<code>Solve</code> / <code>BodyMeasurement</code> / <code>BodyAttribute</code>)</td><td><code>core/body_model.py</code> + <code>core/semantic_map.py</code></td><td>解耦全局语义、全局/19区 PCA、10 维独立骨骼比例（Skinning-Guided Rebind）与马氏先验反解</td></tr>
+        <tr><td>动态蒙皮与 RBF 矫正</td><td><code>BodyShapeEditor.cpp</code> (<code>SparseMatrixPCA v0.0.2</code>) + <code>RBFLogic</code> + <code>TwistSwingLogic</code></td><td><code>core/sparse_pca.py</code> + <code>core/skinning.py</code></td><td>支持均值截距吸收、显式蒙皮模态偏移控制、运行时 RBF 增益与 Twist-Swing 诊断开关</td></tr>
+        <tr><td>面部身份与骨骼联合变形</td><td><code>PatchBlendModel.h</code> + <code>PatchBlendModelDataManipulator</code></td><td><code>core/patch_blend_model.py</code></td><td>任意数量重叠 Patch（默认 16 区），联合打包 <code>[FaceJoints; FaceVertices]</code>，支持局部仿射 + 对称</td></tr>
+        <tr><td>跨表情与蒙皮标定</td><td><code>RigCalibrationCore.cpp</code> (<code>genecode_local.binary</code>)</td><td><code>core/gene_code.py</code></td><td>闭式每区岭回归，一键标定 52+PSD 表情骨骼矩阵与残差 BS + 自适应面部蒙皮</td></tr>
+        <tr><td>运行时控制曲线求值</td><td><code>RigLogic.cpp</code> (<code>EvaluateRawControls</code> / <code>EvaluatePSD</code> / <code>EvaluateJoints</code> / <code>EvaluateAnimatedMaps</code>)</td><td><code>core/rig_logic.py</code> (<code>OpenRigLogic</code>)</td><td>PyTorch 全程可微 + 新增 <code>joint_gain / bs_gain / psd_gain</code> 运行期分层诊断</td></tr>
+        <tr><td>离线逆向编译 Rig</td><td>Epic 内部离线工具（未公开源码）</td><td><code>trainer/compile_face_rig.py</code> (<code>ReverseRigCompiler</code>)</td><td>GPU 批量 Warm-Start 1-way 分解 + Inverse-LBS 残差提取 + 拓扑序 2/3-way PSD 编译 + ML 层</td></tr>
+        <tr><td>附属件与非参数迁移</td><td><code>RigMorphModule.cpp</code> + <code>AdaptNeckSeam</code></td><td><code>core/volumetric_morph.py</code></td><td>正则化 3D TPS 体素网格 Warp（眼球/牙齿刚体相似投影）+ Sumner-Popović 梯度域形变迁移</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ==================== CH 2 ==================== -->
+  <section class="chapter" id="ch2">
+    <h2>2. 私有数据库与模型包工业规范（v2.0）</h2>
+
+    <h3 id="ch2-coord">2.1 坐标系、物理单位与无翻转旋转变换证明</h3>
+    <p>
+      全框架强制采用<strong>右手 Y-up、+Z 朝前、+X 指向角色左侧（观者右侧）、米制单位（m）</strong>，并与 glTF 2.0 / Three.js 原生对齐。所有静态训练样本须处于规范 A-Pose/T-Pose，足底最低点对齐平面 <i>Y</i> = 0。
+    </p>
+    <div class="eq-box">
+      <div class="eq-title">Z-Up（UE / Blender）→ Y-Up（glTF / Studio）无翻转旋转变换</div>
+      <div class="eq">
+        <span class="mat">p</span>′ = <span class="mat">R</span><span class="sub">x</span>(−90°)(<span class="mat">p</span> − <span class="mat">o</span>) = (<i>x</i>, &nbsp;<i>z</i> − <i>z</i><sub>min</sub>, &nbsp;−<i>y</i>)<sup>T</sup>, &nbsp;&nbsp;&nbsp;
+        det(<span class="mat">R</span><span class="sub">x</span>) = +1 &nbsp;⇒&nbsp; (<span class="mat">R</span><span class="mat">a</span>) × (<span class="mat">R</span><span class="mat">b</span>) = <span class="mat">R</span>(<span class="mat">a</span> × <span class="mat">b</span>)
+      </div>
+      <div class="eq-note">
+        <b>为什么绝不能简单“交换 Y 和 Z 坐标”？</b> 直接交换两个轴的行列式 det = −1（镜像反射），会导致所有三角形绕序反转、模型法线翻黑、左右手反转！绕 X 轴旋转 −90°（把 Z 轴转到 Y 轴、原 Y 轴转到 −Z 轴，并把脚底原点 <b>o</b> = (0, 0, <i>z</i><sub>min</sub>)<sup>T</sup> 归零）是一个纯右手正交旋转（det = +1），严格保持叉积方向、三角面法线朝外、体积与左右解剖对称不变。
+      </div>
+    </div>
+
+    <h3 id="ch2-dir">2.2 私有数据库目录结构与 <code>manifest.json</code> Schema v2.0</h3>
+    <p>任何团队要使用自有拓扑、自有骨架与自有扫描/美术库重新训练，只需按以下标准目录组织数据，即可通过 <code>CustomFolderLoader.load_body / load_face</code> 零代码接入训练管线：</p>
+
+    <div class="diagram-card">
+      <svg viewBox="0 0 920 215" xmlns="http://www.w3.org/2000/svg">
+        <rect x="16" y="14" width="260" height="186" rx="8" fill="#151a24" stroke="#3c4c6b"/>
+        <text x="32" y="38" font-family="Consolas,monospace" font-size="12" font-weight="700" fill="#7cc4ff">my_private_dataset/</text>
+        <text x="32" y="58" font-family="Consolas,monospace" font-size="11.5" fill="#e4ecfa">├── archetype/</text>
+        <text x="32" y="75" font-family="Consolas,monospace" font-size="11" fill="#9fb7de">│   ├── archetype_meta.json</text>
+        <text x="32" y="92" font-family="Consolas,monospace" font-size="11" fill="#9fb7de">│   └── archetype_geo.npz</text>
+        <text x="32" y="111" font-family="Consolas,monospace" font-size="11.5" fill="#7ef2a6">├── manifest.json (v2.0)</text>
+        <text x="32" y="129" font-family="Consolas,monospace" font-size="11.5" fill="#e4ecfa">├── meshes/   (.npy/.obj/.glb)</text>
+        <text x="32" y="147" font-family="Consolas,monospace" font-size="11.5" fill="#e4ecfa">├── joints/   (可选 J×3 .npy)</text>
+        <text x="32" y="165" font-family="Consolas,monospace" font-size="11.5" fill="#e4ecfa">├── skin/     (可选 V×J .npy)</text>
+        <text x="32" y="183" font-family="Consolas,monospace" font-size="11.5" fill="#fbbf24">└── poses/ 或 expr/</text>
+
+        <line x1="276" y1="68" x2="316" y2="68" stroke="#4f7fe8" stroke-width="1.8" marker-end="url(#arr)"/>
+        <line x1="276" y1="145" x2="316" y2="145" stroke="#4f7fe8" stroke-width="1.8" marker-end="url(#arr)"/>
+
+        <rect x="320" y="14" width="584" height="90" rx="8" fill="#fff" stroke="#99b6f0"/>
+        <text x="336" y="36" font-size="12.5" font-weight="700" fill="#1d5fd6">ArchetypeSpec 契约（拓扑与骨架唯一真相源）</text>
+        <text x="336" y="55" font-size="11.5" fill="#374357">• <b>几何</b>: vertices (V,3), faces (F,3), uvs (V,2), symmetry_vertex_map (V,), neck_seam_vertices, accessories</text>
+        <text x="336" y="73" font-size="11.5" fill="#374357">• <b>骨架</b>: joint_names, parent_indices, rest_local_t/r, core / surface / dependent 分类, aim_targets, skeleton_proportions</text>
+        <text x="336" y="91" font-size="11.5" fill="#374357">• <b>控制图</b>: regions (软权重分区), measurements (围度/距离), rig_schema (GUI→Raw, PSD, RBF, TwistSwing, Wrinkles)</text>
+
+        <rect x="320" y="114" width="584" height="86" rx="8" fill="#fff" stroke="#86efac"/>
+        <text x="336" y="136" font-size="12.5" font-weight="700" fill="#137a46">样本集分层完备度（渐进式支持私有库演进）</text>
+        <text x="336" y="155" font-size="11.5" fill="#374357">• <b>Level 1（仅静态中性网格）</b>：训练 Shape PCA + 语义回归 + 几何自适应蒙皮 PCA + 骨骼回归器</text>
+        <text x="336" y="173" font-size="11.5" fill="#374357">• <b>Level 2（+ GT 骨骼 / 蒙皮 / 语义标签）</b>：高精度监督关节中心、精准语义轴与真实蒙皮模态</text>
+        <text x="336" y="191" font-size="11.5" fill="#374357">• <b>Level 3（+ 多姿态 ROM / 52+PSD 表情扫描）</b>：端到端反解自适应 RBF PCA、逆向 RigLogic 编译器与 GeneCode</text>
+      </svg>
+      <div class="diagram-cap">图 2-1：PrivateDatasetSpec v2.0 目录规范与三级数据完备度支持</div>
+    </div>
+
+    <pre><code>{
+  "schema_version": "2.0",
+  "domain": "body",                       // "body" 或 "face"
+  "coordinate_system": "Y_UP_Z_FRONT_METERS",
+  "samples": [
+    {
+      "id": "private_subj_001",
+      "neutral": "meshes/private_subj_001.npy",
+      "joints": "joints/private_subj_001.npy",
+      "skin_weights": "skin/private_subj_001.npy",
+      "semantic_attributes": { "gender": 0.6, "age": 0.55, "height": 0.7, "weight": 0.45, "muscle": 0.65 },
+      "poses": [ { "rotations": "poses/subj_001_p0_rot.npy", "mesh": "poses/subj_001_p0.npy" } ],
+      "expressions": { "jawOpen": "expr/subj_001_jawOpen.npy", "jawOpen__mouthSmileLeft": "expr/subj_001_c0.npy" }
+    }
+  ]
+}</code></pre>
+
+    <h3 id="ch2-pkg">2.3 训练产物模型包规范（BodyModel v2.0 &amp; FacePackage v2.0）</h3>
+    <table>
+      <thead>
+        <tr><th>模型包</th><th>内部文件</th><th>核心张量与维度</th><th>运行时职责</th></tr>
+      </thead>
+      <tbody>
+        <tr><td rowspan="5"><strong>BodyModel v2.0</strong></td><td><code>archetype/</code></td><td><code>V×3</code>, <code>F×3</code>, <code>J</code> 骨, 19区, 10骨骼比例</td><td>拓扑、骨架与控制图元信息</td></tr>
+        <tr><td><code>body_pca.npz</code></td><td><code>mean(V,3)</code>, <code>global(3V,K<sub>g</sub>)</code>, <code>region<sub>r</sub>(3V,K<sub>r</sub>)</code></td><td>全局高维 + 19 解剖分区软掩码形变基</td></tr>
+        <tr><td><code>semantic_map.npz</code></td><td><code>sem_to_latent(K<sub>g</sub>,S)</code>, <code>latent_to_sem(S,K<sub>g</sub>)</code></td><td>双向全局语义控制器（性别/年龄/身高/肌肉等）</td></tr>
+        <tr><td><code>joint_estimator.json</code></td><td>稀疏三元组 <code>M<sub>jv</sub>(V,J)</code>, <code>M<sub>jj</sub>(J,J)</code></td><td>两级线性骨骼回归与 Core/Surface/Dependent 分类</td></tr>
+        <tr><td><code>skin_model.npz</code> / <code>rbf_model.npz</code></td><td>分区 <code>SparseMatrixPCA</code> (<code>mean</code>, <code>mods[]</code>, <code>globalToMods</code>)</td><td>随体型预测自适应蒙皮权重 &amp; RBF 矫正矩阵，支持显式模态偏移</td></tr>
+        <tr><td rowspan="5"><strong>FacePackage v2.0</strong></td><td><code>patch_model/</code></td><td><code>base_packed(J+V,3)</code>, 16 Patch <code>modes(3K<sub>r</sub>,M<sub>r</sub>)</code></td><td>16 分区局部仿射 (<i>R,s,t</i>) + 局部 PCA，联合驱动骨骼与网格</td></tr>
+        <tr><td><code>face_semantic_map.npz</code></td><td><code>sem_to_latent(ΣM<sub>r</sub>,S)</code></td><td>面部全局语义控制</td></tr>
+        <tr><td><code>base_rig/</code></td><td><code>OpenRigLogic</code> (<code>M<sub>joint</sub>(6J,C)</code>, <code>M<sub>bs</sub>(3V,C)</code>)</td><td>64 骨 + 52 ARKit FACS + PSD + ML + 6 皱纹贴图求值图</td></tr>
+        <tr><td><code>face_skin_model.npz</code></td><td>分区 <code>SparseMatrixPCA</code></td><td>随五官比例动态预测面部蒙皮权重并支持模态微调</td></tr>
+        <tr><td><code>gene_code.npz</code></td><td>每区 <code>mean(D<sub>r</sub>)</code>, <code>modes(K<sub>g</sub>,D<sub>r</sub>)</code></td><td>新脸中性参数 → 全套 56 表情矩阵闭式岭回归标定</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="ch2-val">2.4 训练前强制机检门禁（<code>DatasetValidator</code>）</h3>
+    <div class="callout">
+      每次调用 <code>BodyTrainer.train()</code> 或 <code>FaceTrainer.train()</code> 时，<code>DatasetValidator</code> 自动执行 6 项硬门禁：
+      <strong>① 顶点/面索引越界与 NaN/Inf 检测</strong>；<strong>② 骨架父子拓扑无环检测</strong>；<strong>③ 蒙皮权重非负性（≥ −10<sup>−5</sup>）与行归一化误差（max|∑w−1| &lt; 10<sup>−2</sup>）</strong>；<strong>④ 全样本顶点数与 <code>ArchetypeSpec</code> 严格一致</strong>；<strong>⑤ 关节数与表情网格尺寸一致</strong>；<strong>⑥ 不合格立即抛出结构化异常并中止训练</strong>，杜绝静默污染。
+    </div>
+  </section>
+
+  <!-- ==================== CH 3 ==================== -->
+  <section class="chapter" id="ch3">
+    <h2>3. 可微运动学、蒙皮与姿态矫正算子原理推导</h2>
+
+    <h3 id="ch3-notation">3.0 全文数学符号与维度总表</h3>
+    <p>为避免歧义，本文统一采用<strong>右手坐标系、列向量左乘（<b>v</b>′ = <b>R v</b>）、米制长度（m）、弧度制角度（rad）</strong>约定：粗体大写字母（如 <b>M</b>, <b>T</b>, <b>V</b>）表示矩阵或张量，粗体小写字母（如 <b>v</b>, <b>t</b>, <b>r</b>, <b>q</b>）表示列向量，斜体字母（如 <i>w<sub>i,j</sub></i>, <i>s</i>, <i>ε</i>）表示标量，顶标 <b>̄</b> 表示训练集均值，<b>̂</b> 表示模型重建/估计值，<b>̃</b> 表示变形/归一化后的量。</p>
+    <table>
+      <thead>
+        <tr><th>符号</th><th>维度 / 集合</th><th>含义与物理单位</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><i>V, F, J, N</i></td><td>ℕ<sup>+</sup></td><td>网格顶点数、三角面数、骨架关节总数、训练身份样本数</td></tr>
+        <tr><td><i>R, G, C, E, P</i></td><td>ℕ<sup>+</sup></td><td>解剖分区/Patch 数、全局 PCA 维数、RigLogic 总控制数、基础表情数、示例姿态数</td></tr>
+        <tr><td><b>v</b><sub><i>i</i></sub><sup>0</sup> 或 <b>v</b><sub><i>i</i></sub><sup>rest</sup></td><td>ℝ<sup>3</sup></td><td>第 <i>i</i> 个顶点在绑定姿态（Bind Pose / 静息空间）下的三维坐标（m）</td></tr>
+        <tr><td><b>ṽ</b><sub><i>i</i></sub> 或 <b>v</b><sub><i>i</i></sub><sup>posed</sup></td><td>ℝ<sup>3</sup></td><td>第 <i>i</i> 个顶点经骨骼蒙皮变形后在世界空间下的三维坐标（m）</td></tr>
+        <tr><td>[<b>v</b>; 1]</td><td>ℝ<sup>4</sup></td><td>三维点 <b>v</b> = [<i>x, y, z</i>]<sup>T</sup> 补 1 构成的齐次列向量 [<i>x, y, z,</i> 1]<sup>T</sup></td></tr>
+        <tr><td><i>p</i>(<i>j</i>)</td><td>{−1, 0, …, <i>J</i>−1}</td><td>第 <i>j</i> 根骨骼在骨架树中的父节点索引（根骨 <i>p</i>(0) = −1）</td></tr>
+        <tr><td><b>t</b><sub><i>j</i></sub>, <b>r</b><sub><i>j</i></sub>, <b>s</b><sub><i>j</i></sub></td><td>ℝ<sup>3</sup></td><td>第 <i>j</i> 根骨骼相对父骨的局部平移（m）、XYZ 欧拉角（rad）、局部三轴缩放（默认 [1,1,1]<sup>T</sup>）</td></tr>
+        <tr><td><b>R</b><sub><i>j</i></sub>, <b>T</b><sub><i>j</i></sub><sup>local</sup>, <b>T</b><sub><i>j</i></sub><sup>world</sup>, <b>T</b><sub><i>j</i></sub><sup>bind</sup></td><td>SO(3) / SE(3) ⊂ ℝ<sup>4×4</sup></td><td>第 <i>j</i> 根骨的局部旋转矩阵、局部仿射变换、当前世界变换、静息绑定世界变换</td></tr>
+        <tr><td><b>M</b><sub><i>j</i></sub><sup>skin</sup>, <b>B</b><sub><i>i</i></sub></td><td>ℝ<sup>4×4</sup></td><td>第 <i>j</i> 根骨的蒙皮增量矩阵 <b>T</b><sub><i>j</i></sub><sup>world</sup>(<b>T</b><sub><i>j</i></sub><sup>bind</sup>)<sup>−1</sup>；第 <i>i</i> 顶点的加权混合仿射矩阵 ∑<sub><i>j</i></sub> <i>w<sub>i,j</sub></i><b>M</b><sub><i>j</i></sub><sup>skin</sup></td></tr>
+        <tr><td><b>A</b><sub><i>i</i></sub>, <b>b</b><sub><i>i</i></sub>, <b>I</b><sub>3</sub>, <b>0</b><sup>T</sup></td><td>ℝ<sup>3×3</sup>, ℝ<sup>3</sup></td><td><b>B</b><sub><i>i</i></sub> 的左上 3×3 线性块与右上 3×1 平移块；3×3 单位阵；1×3 零行向量 [0, 0, 0]</td></tr>
+        <tr><td><b>W</b> = (<i>w<sub>i,j</sub></i>)</td><td>ℝ<sup><i>V</i>×<i>J</i></sup></td><td>蒙皮权重矩阵，满足非负性 <i>w<sub>i,j</sub></i> ≥ 0 且行归一化 ∑<sub><i>j</i>=1..<i>J</i></sub> <i>w<sub>i,j</sub></i> = 1</td></tr>
+        <tr><td><b>q</b><sub><i>d</i></sub>, ⟨·,·⟩</td><td>𝕊<sup>3</sup> ⊂ ℝ<sup>4</sup></td><td>第 <i>d</i> 根驱动骨的单位四元数 (<i>x,y,z,w</i>)（北半球 <i>w</i> ≥ 0）；四元数标准内积</td></tr>
+        <tr><td>⊙, ⊘</td><td>逐元素算子</td><td>Hadamard 逐元素乘法与逐元素除法</td></tr>
+        <tr><td>‖·‖<sub>2</sub>, ‖·‖<sub>1</sub>, ‖·‖<sub><i>F</i></sub></td><td>ℝ<sub>≥0</sub></td><td>向量 L2 欧氏范数、L1 稀疏范数、矩阵 Frobenius 范数（√∑<i>M<sub>ij</sub></i><sup>2</sup>）</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="ch3-lbs">3.1 欧拉旋转约定（内旋/外旋）、FK、LBS 与 Inverse-LBS 完整推导</h3>
+
+    <h4>（1）欧拉旋转约定：外旋 XYZ ≡ 内旋 ZYX</h4>
+    <div class="intuition">
+      <strong>💡 通俗理解（内旋 vs 外旋到底有什么区别？）：</strong>
+      <ul>
+        <li><strong>外旋（Extrinsic XYZ）</strong>：把参考坐标轴钉死在父骨骼/世界空间不动——先把点绕固定 X 轴转 <i>α</i>，再绕固定 Y 轴转 <i>β</i>，最后绕固定 Z 轴转 <i>γ</i>。因为本框架使用列向量左乘（新旋转乘在左边），总矩阵就是 <b>R</b> = <b>R</b><sub><i>z</i></sub>(<i>γ</i>) <b>R</b><sub><i>y</i></sub>(<i>β</i>) <b>R</b><sub><i>x</i></sub>(<i>α</i>)。</li>
+        <li><strong>内旋（Intrinsic ZYX）</strong>：想象坐在一架飞机里，先绕机身自己的 Z 轴偏航 <i>γ</i>，再绕<strong>已经跟着转过的新 Y 轴</strong>俯仰 <i>β</i>，最后绕<strong>最新 X 轴</strong>翻滚 <i>α</i>。数学上可以严格证明，这两种操作最终得到的 3×3 旋转矩阵<strong>完全一模一样</strong>。</li>
+      </ul>
+    </div>
+    <div class="eq-box">
+      <div class="eq-title">XYZ 外旋（≡ ZYX 内旋）旋转矩阵与正交性</div>
+      <div class="eq">
+        <span class="mat">v</span><span class="sub">1</span> = <span class="mat">R</span><span class="sub">x</span>(<i>α</i>)<span class="mat">v</span> &nbsp;→&nbsp;
+        <span class="mat">v</span><span class="sub">2</span> = <span class="mat">R</span><span class="sub">y</span>(<i>β</i>)<span class="mat">v</span><span class="sub">1</span> &nbsp;→&nbsp;
+        <span class="mat">v</span><span class="sub">3</span> = <span class="mat">R</span><span class="sub">z</span>(<i>γ</i>)<span class="mat">v</span><span class="sub">2</span>
+        &nbsp;&nbsp;⇒&nbsp;&nbsp;
+        <span class="mat">R</span> = <span class="mat">R</span><span class="sub">z</span>(<i>γ</i>)<span class="mat">R</span><span class="sub">y</span>(<i>β</i>)<span class="mat">R</span><span class="sub">x</span>(<i>α</i>), &nbsp;&nbsp; <span class="mat">R</span><span class="sup">−1</span> = <span class="mat">R</span><span class="sup">T</span>
+      </div>
+      <div class="eq-note">
+        <b>符号说明</b>：<i>α, β, γ</i> 分别为绕 X/Y/Z 轴的弧度角；<b>R</b> 是正交矩阵，求逆直接等于转置 <b>R</b><sup>T</sup>（零数值误差、极速计算）。在骨骼姿态驱动时，框架严格分离<strong>静息朝向</strong> <b>R</b><sub>orient</sub> 与<strong>动画旋转</strong> <b>R</b><sub>pose</sub>：局部总旋转 = <b>R</b><sub>orient</sub> · <b>R</b><sub>pose</sub>，确保每根骨的 <i>rx</i> 永远代表纯绕骨轴扭转。
+      </div>
+    </div>
+
+    <h4>（2）前向运动学（FK）与线性混合蒙皮（LBS）</h4>
+    <div class="intuition">
+      <strong>💡 通俗理解（为什么 LBS 里一定要乘一个 <b>B</b><sub><i>j</i></sub><sup>−1</sup>？）：</strong>
+      顶点的静息坐标 <b>u</b><sub><i>v</i></sub> 是记录在<strong>世界空间</strong>里的，但动画时每根骨头都在动。直接乘以当前世界矩阵 <b>T</b><sub><i>j</i></sub> 会把顶点甩飞到两倍远！所以必须分两步走：<br/>
+      ① 先乘 <b>B</b><sub><i>j</i></sub><sup>−1</sup>（逆绑定矩阵），把顶点从世界空间“搬进”第 <i>j</i> 根骨头的<strong>静息局部坐标系</strong>（相当于记下“这颗皮肤顶点平时粘在这根骨头哪个相对位置”）；<br/>
+      ② 再乘 <b>T</b><sub><i>j</i></sub>（当前动画世界矩阵），跟着移动后的骨头搬回世界空间。每个顶点可能同时受多根骨头影响，就按蒙皮权重 <i>W<sub>vj</sub></i>（和为 1）把这些骨头算出的 4×4 变换矩阵做加权平均。
+    </div>
+    <div class="eq-box">
+      <div class="eq-title">前向运动学（FK）链式传递与线性混合蒙皮（LBS）</div>
+      <div class="eq">
+        <span class="mat">L</span><span class="sub">j</span> = [ <span class="mat">R</span><span class="sub">j</span> , <span class="mat">t</span><span class="sub">j</span> ; 0<span class="sup">T</span> , 1 ], &nbsp;&nbsp;
+        <span class="mat">T</span><span class="sub">j</span> = <span class="mat">T</span><span class="sub">p(j)</span> <span class="mat">L</span><span class="sub">j</span> &nbsp;(根骨 <span class="mat">T</span><span class="sub">∅</span> = <span class="mat">I</span><span class="sub">4</span>)<br/>
+        <span class="mat">H</span><span class="sub">v</span> = ∑<span class="sub">j</span> <i>W</i><span class="sub">vj</span> <span class="mat">T</span><span class="sub">j</span> <span class="mat">B</span><span class="sub">j</span><span class="sup">−1</span> = [ <span class="mat">A</span><span class="sub">v</span> , <span class="mat">b</span><span class="sub">v</span> ; 0<span class="sup">T</span> , 1 ], &nbsp;&nbsp;
+        <span class="mat">x</span><span class="sub">v</span> = <span class="mat">A</span><span class="sub">v</span> <span class="mat">u</span><span class="sub">v</span> + <span class="mat">b</span><span class="sub">v</span>
+      </div>
+      <div class="eq-note">
+        <b>符号说明</b>：<b>L</b><sub><i>j</i></sub> 是骨 <i>j</i> 相对父骨 <i>p</i>(<i>j</i>) 的局部变换；<b>B</b><sub><i>j</i></sub>、<b>T</b><sub><i>j</i></sub> 分别是静息（Bind Pose）与当前姿态下的世界变换；<b>H</b><sub><i>v</i></sub> 是顶点 <i>v</i> 的最终混合仿射矩阵（左上 3×3 为旋转/缩放块 <b>A</b><sub><i>v</i></sub>，右上 3×1 为平移块 <b>b</b><sub><i>v</i></sub>）；<b>u</b><sub><i>v</i></sub> 为静息顶点，<b>x</b><sub><i>v</i></sub> 为变形后顶点。当骨架静止（<b>T</b><sub><i>j</i></sub> = <b>B</b><sub><i>j</i></sub>）时，<b>H</b><sub><i>v</i></sub> ≡ <b>I</b><sub>4</sub>，网格纹丝不动。下文将整套蒙皮映射简记为 <b>X</b> = 𝓛(<b>U</b>, <b>W</b>, <b>T</b>, <b>B</b>)。
+      </div>
+    </div>
+
+    <h4>（3）逆蒙皮（Inverse-LBS）：如何把变形后的网格“脱掉骨骼位移”拉回静息空间？</h4>
+    <div class="intuition">
+      <strong>💡 通俗理解（为什么需要逆蒙皮？为什么不能逐骨求逆再加权？）：</strong>
+      在训练身体软组织 PCA（剥离不同身高的骨架拉长效应）和编译面部表情残差 Blendshape（剥离下巴/嘴唇骨骼运动，只留纯皮肤褶皱）时，我们手里只有<strong>变形后的目标网格 <b>x</b><sub><i>v</i></sub></strong> 和<strong>已知的骨骼变换 <b>H</b><sub><i>v</i></sub></strong>，需要反推“在静息绑定空间里，这个顶点 <b>u</b><sub><i>v</i></sub> 应该长在哪里，才能经 LBS 蒙皮后刚好落到 <b>x</b><sub><i>v</i></sub>？”。<br/>
+      既然正向公式是简单的一次方程 <b>x</b><sub><i>v</i></sub> = <b>A</b><sub><i>v</i></sub><b>u</b><sub><i>v</i></sub> + <b>b</b><sub><i>v</i></sub>，那么把 <b>b</b><sub><i>v</i></sub> 移项再左乘 <b>A</b><sub><i>v</i></sub><sup>−1</sup> 即可精确还原！<br/>
+      <b>常见误区避坑</b>：有人会误写成 ∑<sub><i>j</i></sub> <i>W<sub>vj</sub></i> <b>B</b><sub><i>j</i></sub> <b>T</b><sub><i>j</i></sub><sup>−1</sup>（对每根骨单独求逆再加权），这是<strong>错的</strong>——因为“加权和的逆”不等于“逆的加权和”（(∑ <i>w<sub>j</sub></i><b>A</b><sub><i>j</i></sub>)<sup>−1</sup> ≠ ∑ <i>w<sub>j</sub></i><b>A</b><sub><i>j</i></sub><sup>−1</sup>），在关节弯曲处会产生厘米级拉伸残差！必须先按顶点混合出 <b>A</b><sub><i>v</i></sub>, <b>b</b><sub><i>v</i></sub>，再对每个顶点的 3×3 矩阵整体求逆。
+    </div>
+    <div class="eq-box">
+      <div class="eq-title">逐顶点正则化逆蒙皮（Inverse-LBS）</div>
+      <div class="eq">
+        <span class="mat">x</span><span class="sub">v</span> = <span class="mat">A</span><span class="sub">v</span> <span class="mat">u</span><span class="sub">v</span> + <span class="mat">b</span><span class="sub">v</span>
+        &nbsp;&nbsp;⟹&nbsp;&nbsp;
+        (<span class="mat">A</span><span class="sub">v</span> + <i>ε</i><span class="mat">I</span><span class="sub">3</span>) <span class="mat">û</span><span class="sub">v</span> = <span class="mat">x</span><span class="sub">v</span> − <span class="mat">b</span><span class="sub">v</span>, &nbsp;&nbsp; <i>ε</i> = 10<span class="sup">−6</span>
+      </div>
+      <div class="eq-note">
+        <b>为什么要加微小的 <i>ε</i><b>I</b><sub>3</sub>（10<sup>−6</sup>）？</b> 当某个关节旋转接近 180° 时，相邻两根骨头相反方向的旋转矩阵加权平均后可能退化接近奇异（det <b>A</b><sub><i>v</i></sub> ≈ 0），直接求逆会数值爆炸；加上极小的对角阻尼 10<sup>−6</sup> 后，正常区域误差不到 0.001 mm，同时彻底杜绝除零 NaN。
+      </div>
+    </div>
+
+    <h3 id="ch3-rbf">3.2 四元数测地距离与 RBF 姿态空间矫正求解器（<code>RBFLogicLayer</code>）</h3>
+    <div class="intuition">
+      <strong>💡 通俗理解（ROM 是什么？RBF 怎么修“抬手肩膀塌陷”？）：</strong>
+      纯线性蒙皮（LBS）在抬臂、屈肘、抬腿等大角度动作下，关节外侧会塌陷、内侧会互相穿插。MetaHuman 的解法是：预先采集一组典型极限动作——称为 <strong>ROM（Range of Motion，关节活动范围示例姿态，如左臂侧平举 60°、前举 60°、屈肘 77°、抬腿 57° 等）</strong>——为每个示例姿态学好一套皮下辅助骨（如三角肌 <code>bd_upperarm_out</code>、胸大肌 <code>bd_clavicle_pec</code>、臀肌 <code>bd_thigh_bck</code>）的精确修型偏移。<br/>
+      运行时，任意给定当前姿态，<strong>RBF（径向基函数）求解器</strong>就干一件事：<b>量一量当前骨骼旋转离每个示例姿态有多“近”，越近激活权重越接近 1，越远越平滑衰减到 0</b>，然后按激活权重把辅助骨修型偏移加到骨架上！
+    </div>
+    <div class="eq-box">
+      <div class="eq-title">第 1 步：四元数球面测地距离与高斯核响应</div>
+      <div class="eq">
+        <i>θ<sub>hd</sub></i> = 2 arccos |⟨<span class="mat">q</span><span class="sub">d</span>, <span class="mat">q</span><span class="sub">hd</span>⟩|, &nbsp;&nbsp;
+        <i>d<sub>h</sub></i> = √( (1/<i>D</i>) ∑<span class="sub">d=1..D</span> <i>θ<sub>hd</sub></i><span class="sup">2</span> ), &nbsp;&nbsp;
+        <i>φ<sub>h</sub></i> = exp( −<i>d<sub>h</sub></i><span class="sup">2</span> / <i>ρ</i><span class="sup">2</span> )
+      </div>
+      <div class="eq-note">
+        <b>逐符号解释</b>：<b>q</b><sub><i>d</i></sub> 是第 <i>d</i> 根驱动骨（如左肩骨）当前的单位四元数，<b>q</b><sub><i>hd</i></sub> 是它在第 <i>h</i> 个示例姿态下的目标四元数；<b>为什么取内积绝对值 |⟨·,·⟩|？</b> 因为在四元数空间里 <b>q</b> 和 −<b>q</b> 表示同一个 3D 旋转，不取绝对值会把 0° 误算成 360°！<i>θ<sub>hd</sub></i> 是真实的最短旋转夹角（弧度）；<i>ρ</i> 是影响半径（默认约 45°），控制激活过渡有多宽。
+      </div>
+    </div>
+    <div class="eq-box">
+      <div class="eq-title">第 2 步：插值矩阵 <b>K</b><sup>−1</sup> 求解精确激活权重（Interpolative vs Additive）</div>
+      <div class="eq">
+        (<span class="mat">K</span> + 10<span class="sup">−4</span><span class="mat">I</span>)<span class="mat">a</span><span class="sub">0</span> = <span class="mat">φ</span>, &nbsp;&nbsp;
+        <span class="mat">a</span><span class="sub">int</span> = clip(<span class="mat">a</span><span class="sub">0</span>, 0, 1) &nbsp;&nbsp;|&nbsp;&nbsp;
+        <span class="mat">a</span><span class="sub">add</span> = <span class="mat">φ</span>
+      </div>
+      <div class="eq-note">
+        <b>为什么要乘 <b>K</b><sup>−1</sup>（插值模式）？</b> 想象有“抬臂 45°”和“抬臂 90°”两个相邻示例姿态，它们的高斯钟形曲线互相重叠。如果直接叠加（Additive，<b>a</b><sub>add</sub> = <b>φ</b>），当手臂正好抬到 90° 时，90° 姿态权重是 1.0，但 45° 姿态的尾巴还剩 0.35，两者叠加就会修过头（1.35 倍鼓包）！把所有示例姿态两两核值组成对称矩阵 <i>K<sub>hk</sub></i> = <i>φ<sub>h</sub></i>(<b>q</b><sub><i>k</i></sub>) 再解线性方程 <b>K a</b><sub>0</sub> = <b>φ</b>，就能严格保证：<b>当处于第 <i>k</i> 个示例姿态时，只有第 <i>k</i> 个权重恰好等于 1.0，其余所有姿态权重严格为 0.0</b>，实现零过冲精准插值。
+      </div>
+    </div>
+
+    <h3 id="ch3-ts">3.3 Swing-Twist 四元数分解与 Shortest-Arc 骨骼朝向重建</h3>
+    <div class="diagram-card">
+      <svg viewBox="0 0 900 190" xmlns="http://www.w3.org/2000/svg">
+        <!-- Left: Swing-Twist -->
+        <rect x="12" y="12" width="420" height="166" rx="8" fill="#fff" stroke="#b8cdf5"/>
+        <text x="222" y="34" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d5fd6">Swing-Twist 分解 (TwistSwingLayer)</text>
+        <line x1="65" y1="115" x2="210" y2="115" stroke="#1d5fd6" stroke-width="3" marker-end="url(#arr)"/>
+        <text x="135" y="135" text-anchor="middle" font-size="11" fill="#1d5fd6">骨骼局部扭转轴 e (统一 +X 沿骨轴)</text>
+        <ellipse cx="165" cy="115" rx="14" ry="30" fill="none" stroke="#d97706" stroke-width="2" stroke-dasharray="4 3"/>
+        <text x="172" y="75" font-size="10.5" fill="#b45309">q_twist = norm((e·v)e, w)</text>
+        <path d="M 65 115 L 185 68" stroke="#137a46" stroke-width="2.5" marker-end="url(#arr)"/>
+        <text x="260" y="72" font-size="10.5" fill="#137a46">q_swing = q · q_twist⁻¹</text>
+        <text x="222" y="160" text-anchor="middle" font-size="11" fill="#4b5563">前臂/上臂扭转骨按权重 α 均摊拧转角，彻底消除手腕/肩膀“糖果纸拧结”</text>
+
+        <!-- Right: Shortest-Arc FixJointOrients -->
+        <rect x="458" y="12" width="430" height="166" rx="8" fill="#fff" stroke="#b8cdf5"/>
+        <text x="673" y="34" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d5fd6">Shortest-Arc 朝向重建 (FixJointOrients)</text>
+        <circle cx="520" cy="120" r="5" fill="#1d5fd6"/>
+        <text x="515" y="140" font-size="10.5" fill="#1c2433">J_parent</text>
+        <line x1="520" y1="120" x2="625" y2="120" stroke="#9ca3af" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+        <text x="595" y="136" font-size="10" fill="#6b7280">旧轴 x₀ (Archetype)</text>
+        <line x1="520" y1="120" x2="635" y2="75" stroke="#137a46" stroke-width="2.8" marker-end="url(#arr)"/>
+        <circle cx="640" cy="73" r="5" fill="#137a46"/>
+        <text x="652" y="77" font-size="10.5" fill="#137a46">新子骨方向 b (目标 +X)</text>
+        <path d="M 575 120 A 55 55 0 0 0 568 100" fill="none" stroke="#d97706" stroke-width="2"/>
+        <text x="690" y="114" font-size="10.5" fill="#b45309">1. 沿最短弧把旧 +X 摆向新子骨 b</text>
+        <text x="690" y="132" font-size="10.5" fill="#b45309">2. 投影旧 +Y 锁定扭转参考面不翻转</text>
+        <text x="690" y="150" font-size="10.5" fill="#b45309">3. 转回父局部朝向 R_loc = R_pᵀ R_world</text>
+        <text x="673" y="168" text-anchor="middle" font-size="10.5" fill="#4b5563">全骨架统一 +X 严格父→子（dot≡+1.0000），动画重定向轴零翻转</text>
+      </svg>
+      <div class="diagram-cap">图 3-1：Swing-Twist 扭转分解与 Shortest-Arc 骨骼朝向重建几何原理</div>
+    </div>
+
+    <div class="intuition">
+      <strong>💡 通俗理解：</strong>
+      <ul>
+        <li><strong>Swing-Twist 分解</strong>：当你转动手腕（旋前/旋后 180°）时，如果整条前臂皮肤只绑在手腕骨上，手腕处皮肤会像拧麻花一样缩成一根细丝（俗称“糖果纸效应”）。我们把关节旋转 <b>q</b> 拆成两步：先绕骨轴 <b>e</b>（统一为局部 <code>+X</code>）自转的 <strong>Twist（拧转 <b>q</b><sub><i>t</i></sub>）</strong>，再做弯曲摆动的 <strong>Swing（摆动 <b>q</b><sub><i>s</i></sub>）</strong>；然后把拧转角按 20%、40%、60%、80% 均匀分配给前臂的 4 根扭转骨（<code>twist1..4</code>），皮肤过渡就极其丝滑。</li>
+        <li><strong>统一 <code>+X</code> 父→子朝向与 Shortest-Arc 重建</strong>：为了确保左右腿、左右臂、脊柱的局部轴向完全规范且一致，本框架用 <code>orient_skeleton_metahuman()</code> 强制所有主骨链的局部 <code>+X</code> 严格从父关节指向子关节（<code>dot(+X, child−parent) ≡ +1.0000</code>），<code>+Y</code> 统一指向后方，<code>twist</code> 与 <code>bd_*</code> 辅助骨继承父骨朝向。捏体改变骨架后，用最短弧四元数把旧 <code>+X</code> 轻轻摆向新子骨方向，同时保住扭转参考面，防止任何骨骼在重新绑定后突然翻转 180°。</li>
+      </ul>
+    </div>
+    <div class="eq-box">
+      <div class="eq-title">Swing-Twist 闭式分解 &amp; 最短弧朝向四元数</div>
+      <div class="eq">
+        <span class="mat">h</span> = ((<span class="mat">e</span><span class="sup">T</span><span class="mat">v</span>)<span class="mat">e</span>, <i>w</i>), &nbsp;&nbsp;
+        <span class="mat">q</span><span class="sub">t</span> = <span class="mat">h</span> / ‖<span class="mat">h</span>‖<span class="sub">2</span>, &nbsp;&nbsp;
+        <span class="mat">q</span><span class="sub">s</span> = <span class="mat">q</span> · <span class="mat">q</span><span class="sub">t</span><span class="sup">−1</span> &nbsp;&nbsp;(满足 <span class="mat">q</span> = <span class="mat">q</span><span class="sub">s</span><span class="mat">q</span><span class="sub">t</span>)<br/>
+        <span class="mat">q</span><span class="sub">a→b</span> = (<span class="mat">a</span> × <span class="mat">b</span> , 1 + <span class="mat">a</span><span class="sup">T</span><span class="mat">b</span>) / √(2(1 + <span class="mat">a</span><span class="sup">T</span><span class="mat">b</span>)), &nbsp;&nbsp;&nbsp;
+        <span class="mat">R</span><span class="sub">j</span><span class="sup">loc</span> = (<span class="mat">R</span><span class="sub">p(j)</span><span class="sup">world</span>)<span class="sup">T</span> <span class="mat">R</span><span class="sub">j</span><span class="sup">world</span>
+      </div>
+      <div class="eq-note">
+        <b>符号说明</b>：四元数 <b>q</b> = (<b>v</b>, <i>w</i>) 中 <b>v</b> 为三维虚部、<i>w</i> 为实部；<b>e</b> 为单位扭转轴（即局部 <code>+X</code>）；<b>a</b>, <b>b</b> 为旧/新单位骨方向，由半角公式直接一步算出无奇异的最短弧旋转（仅在 <b>a</b> = −<b>b</b> 反平行时选正交轴转 180°）。最后通过父骨世界旋转的转置还原回父局部朝向 <b>R</b><sub><i>j</i></sub><sup>loc</sup>。
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== CH 4 ==================== -->
+  <section class="chapter" id="ch4">
+    <h2>4. 工业级 Body 模型与层次化训练流程</h2>
+
+    <h3 id="body-math">4.0 三个核心数学工具的通俗直觉（PCA / 回归 / 正则项）</h3>
+    <p>
+      在进入身体与人脸训练管线之前，我们先用最直观的工程语言把全文反复用到的<strong>三个核心数学工具</strong>讲透——后面几乎所有章节（骨架压缩、软组织捏体、语义解耦、蒙皮预测、GeneCode 表情标定、测量围度反解）本质上都是在组合运用这三把工具。
+    </p>
+
+    <div class="intuition">
+      <strong>💡 一句话先看懂三大工具：</strong>
+      <ul>
+        <li><strong>PCA / 截断 SVD（主成分压缩）</strong>：一个人有 <code>18,439 × 3 = 55,317</code> 个顶点坐标数字，没人能拖五万个滑条。PCA 自动从几百个真实人类样本里找出<strong>变化最剧烈的几十个“主变体方向”</strong>（比如“整体变高”“腰部变粗”“肩宽变宽”），让我们用几十个滑条就能还原 99% 以上的真实人体形态。</li>
+        <li><strong>回归（Regression，最优映射拟合）</strong>：给定一组“已知输入”（例如 <code>体型编码 g</code> 或 <code>体表顶点 V</code>）和一组“想预测的目标”（例如 <code>关节位置 J</code>、<code>蒙皮权重 W</code> 或 <code>肌肉语义值</code>），回归就是求一个最准的转换矩阵 <b>B</b>，让模型看一眼输入就能把目标算出来。</li>
+        <li><strong>L2 正则项 / 岭回归（Ridge Regularization）</strong>：相当于在优化目标里挂了一根<strong>把参数轻轻拉向“零（自然默认态）”的橡皮筋</strong>。当数据维度高、样本少，或者多个滑条可以互相抵消（欠定方程有无穷多解）时，没有橡皮筋系统就会算出天文数字导致网格爆炸；加上橡皮筋后，方程不仅一定可解，而且存在<strong>唯一的全局最优自然解</strong>。</li>
+      </ul>
+    </div>
+
+    <h4 id="body-data">1）数据排版与去中心化（先减掉“平均人”）</h4>
+    <p>
+      假设训练集有 <i>N</i> 个同拓扑中立姿势人体（如 <i>N</i> = 120），每人有 <i>V</i> 个顶点（18,439）、<i>J</i> 个关节（181）和 <i>R</i> 个解剖分区（27）。我们把每个样本展平为一行，叠成大矩阵 <b>X</b><sub>0</sub> ∈ ℝ<sup><i>N</i>×<i>p</i></sup>。做任何分析前，先减去所有人的均值 <b>x̄</b>，只研究<strong>“每个人偏离平均人多少”</strong>：
+    </p>
+    <div class="eq-box">
+      <div class="eq-title">去中心化矩阵（把原点搬到“平均人”身上）</div>
+      <div class="eq">
+        <span class="mat">X</span> = <span class="mat">H</span><span class="sub">N</span> <span class="mat">X</span><span class="sub">0</span>, &nbsp;&nbsp;&nbsp;
+        <span class="mat">H</span><span class="sub">N</span> = <span class="mat">I</span><span class="sub">N</span> − (1/<i>N</i>) <span class="mat">11</span><span class="sup">T</span>
+        &nbsp;&nbsp;⇔&nbsp;&nbsp;
+        <span class="mat">x</span><span class="sub">i</span> = <span class="mat">x</span><span class="sub">0,i</span> − <span class="mat">x̄</span>
+      </div>
+      <div class="eq-note">
+        <b>符号说明</b>：<b>x</b><sub>0,<i>i</i></sub> 是第 <i>i</i> 个样本原始向量（单位：米），<b>x̄</b> 是全体样本平均值，<b>H</b><sub><i>N</i></sub> 是中心化算子（作用在矩阵左边等价于每一列减去该列均值）。减完均值后，<b>x</b> = <b>0</b> 就代表“标准平均体型”。
+      </div>
+    </div>
+
+    <h4 id="body-pca">2）为什么 PCA 等价于 SVD？为什么奇异值 <i>σ</i> 越大代表“强信号方向”？</h4>
+    <p>
+      假设我们想找一个单位方向向量 <b>q</b>（‖<b>q</b>‖<sub>2</sub> = 1），把所有人 <b>x</b><sub><i>i</i></sub> 投影到这条直线上，得到每个人在这条方向上的滑条值 <i>c<sub>i</sub></i> = <b>x</b><sub><i>i</i></sub><sup>T</sup><b>q</b>。根据三维空间里的<strong>勾股定理</strong>：原始形状的能量 = 投影留下的能量 + 丢掉的残差能量。因此，<strong>“让重建误差最小”与“让投影后的方差（能量）最大”是完全同一件事</strong>！
+    </p>
+    <div class="eq-box">
+      <div class="eq-title">截断 SVD 压缩与奇异值 <i>σ<sub>j</sub></i> 的物理含义</div>
+      <div class="eq">
+        <span class="mat">X</span> = <span class="mat">U</span> <span class="mat">Σ</span> <span class="mat">Q</span><span class="sup">T</span> = ∑<sub><i>j</i>=1..<i>r</i></sub> <i>σ<sub>j</sub></i> <span class="mat">u</span><span class="sub">j</span> <span class="mat">q</span><span class="sub">j</span><span class="sup">T</span>, &nbsp;&nbsp;&nbsp;
+        Var(<i>c</i><sub>:,<i>j</i></sub>) = <i>σ<sub>j</sub></i><sup>2</sup> / <i>N</i><br/>
+        <span class="mat">X̂</span><span class="sub">k</span> = (<span class="mat">X</span> <span class="mat">Q</span><span class="sub">k</span>) <span class="mat">Q</span><span class="sub">k</span><span class="sup">T</span>, &nbsp;&nbsp;&nbsp;
+        ‖<span class="mat">X</span> − <span class="mat">X̂</span><span class="sub">k</span>‖<span class="sub">F</span><sup>2</sup> = ∑<sub><i>j</i>&gt;<i>k</i></sub> <i>σ<sub>j</sub></i><sup>2</sup>
+      </div>
+      <div class="eq-note">
+        <b>直观理解奇异值 <i>σ<sub>j</sub></i></b>：矩阵 <b>Q</b> 的每一列 <b>q</b><sub><i>j</i></sub> 是一条彼此垂直的“主形变方向”（例如 <b>q</b><sub>1</sub> 是整体变胖瘦），<b>c</b><sub>:,<i>j</i></sub> = <b>X q</b><sub><i>j</i></sub> 是所有训练样本在这个方向上的滑条读数。奇异值平方 <i>σ<sub>j</sub></i><sup>2</sup> 正好等于全体样本在这个方向上滑条读数的平方和（除以 <i>N</i> 就是方差）。<br/>
+        • <b><i>σ<sub>j</sub></i> 很大</b> → 人群在这个方向上差异极大（例如高矮胖瘦），这是真实的<strong>强信号主方向</strong>，必须保留；<br/>
+        • <b><i>σ<sub>j</sub></i> 极小</b> → 几乎所有人在这个方向上都差不多，多半是扫描噪点，直接截断扔掉（只留前 <i>k</i> 列 <b>Q</b><sub><i>k</i></sub>），截断带来的总误差恰好等于被扔掉的 ∑<sub><i>j</i>&gt;<i>k</i></sub> <i>σ<sub>j</sub></i><sup>2</sup>（Eckart-Young 定理保证这已经是所有 <i>k</i> 维线性子空间里的误差下限）。
+      </div>
+    </div>
+
+    <h4 id="body-ridge">3）多输出岭回归（Ridge Regression）与严格凸唯一解原理</h4>
+    <p>
+      想学习线性映射 <b>Y</b> ≈ <b>X B</b>（例如用 48 维全局体型码预测几千个蒙皮权重，或用 3 维语义标签反推体型编码），直接解普通最小二乘 (<b>X</b><sup>T</sup><b>X</b>)<b>B</b> = <b>X</b><sup>T</sup><b>Y</b> 经常遇到 <b>X</b><sup>T</sup><b>X</b> 不可逆或特征值接近 0（哪怕输入抖动 0.001，算出来的权重也飙到几万）。加上 L2 正则项 <i>α</i>‖<b>B</b>‖<sub><i>F</i></sub><sup>2</sup> 后：
+    </p>
+    <div class="eq-box">
+      <div class="eq-title">岭回归目标函数与闭式解析解 ℛ<sub><i>α</i></sub>(<b>X</b>, <b>Y</b>)</div>
+      <div class="eq">
+        min<span class="sub"><b>B</b></span> &nbsp; ‖<span class="mat">X</span><span class="mat">B</span> − <span class="mat">Y</span>‖<span class="sub">F</span><sup>2</sup> + <i>α</i> ‖<span class="mat">B</span>‖<span class="sub">F</span><sup>2</sup>
+        &nbsp;&nbsp;⇒&nbsp;&nbsp;
+        (<span class="mat">X</span><span class="sup">T</span><span class="mat">X</span> + <i>α</i><span class="mat">I</span><span class="sub">p</span>) <span class="mat">B</span> = <span class="mat">X</span><span class="sup">T</span><span class="mat">Y</span>
+      </div>
+      <div class="eq-note">
+        <b>为什么 <i>α</i> &gt; 0 就一定存在唯一全局最优解？</b> 看左边系数矩阵的二次型：对任意非零向量 <b>v</b> ≠ <b>0</b>，都有 <b>v</b><sup>T</sup>(<b>X</b><sup>T</sup><b>X</b> + <i>α</i><b>I</b>)<b>v</b> = ‖<b>Xv</b>‖<sup>2</sup> + <i>α</i>‖<b>v</b>‖<sup>2</sup> ≥ <i>α</i>‖<b>v</b>‖<sup>2</sup> &gt; 0。这说明目标函数的“地形”是一个在所有方向都严格向上弯的<strong>标准碗状（严格凸函数）</strong>——碗底只有一个最低点，绝不会出现平底槽（无穷多解）或局部假坑，用 Cholesky 分解一步就能算出精确唯一解（下文统一记为 <b>B</b> = ℛ<sub><i>α</i></sub>(<b>X</b>, <b>Y</b>)）。
+      </div>
+    </div>
+
+    <div class="diagram-card">
+      <svg viewBox="0 0 960 225" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="16" width="150" height="58" rx="7" fill="#eaf1ff" stroke="#1d5fd6"/>
+        <text x="87" y="38" text-anchor="middle" font-size="11" font-weight="700" fill="#1d5fd6">GUI: 二级全局 PCA (48维)</text>
+        <text x="87" y="54" text-anchor="middle" font-size="9.5" fill="#4b5563">global_0..47 (不直接加顶点!)</text>
+        <text x="87" y="68" text-anchor="middle" font-size="9.5" fill="#1d5fd6">经 A_global 展开至 Raw</text>
+
+        <rect x="12" y="88" width="150" height="54" rx="7" fill="#fff8eb" stroke="#d97706"/>
+        <text x="87" y="109" text-anchor="middle" font-size="11" font-weight="700" fill="#9a4b00">Raw: 分区骨骼 PCA (44维)</text>
+        <text x="87" y="126" text-anchor="middle" font-size="9.5" fill="#5a6780">local_joint_&lt;r&gt;_0..K (白化)</text>
+        <text x="87" y="138" text-anchor="middle" font-size="9" fill="#9a4b00">长骨沿平均轴伸缩</text>
+
+        <rect x="12" y="154" width="150" height="54" rx="7" fill="#eaf1ff" stroke="#1d5fd6"/>
+        <text x="87" y="175" text-anchor="middle" font-size="11" font-weight="700" fill="#1d5fd6">Raw: 分区软组织 PCA (166维)</text>
+        <text x="87" y="192" text-anchor="middle" font-size="9.5" fill="#4b5563">local_&lt;r&gt;_0..K (27区白化SVD)</text>
+        <text x="87" y="204" text-anchor="middle" font-size="9" fill="#1d5fd6">单位分解 ∑m̃_r(v) ≡ 1</text>
+
+        <line x1="162" y1="45" x2="195" y2="108" stroke="#4f7fe8" stroke-width="1.6" marker-end="url(#arr)"/>
+        <line x1="162" y1="115" x2="195" y2="115" stroke="#d97706" stroke-width="1.6" marker-end="url(#arr)"/>
+        <line x1="162" y1="181" x2="195" y2="124" stroke="#4f7fe8" stroke-width="1.6" marker-end="url(#arr)"/>
+
+        <rect x="198" y="76" width="174" height="84" rx="8" fill="#fff" stroke="#1d5fd6" stroke-width="1.8"/>
+        <text x="285" y="99" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1c2433">层次化耦合合成</text>
+        <text x="285" y="117" text-anchor="middle" font-size="9.5" fill="#5a6780">r = A_global·g + r_local (210维)</text>
+        <text x="285" y="133" text-anchor="middle" font-size="9.5" fill="#5a6780">V = LBS(V̄_soft + B_s·r_s, FK(t̄+B_j·r_j))</text>
+        <text x="285" y="150" text-anchor="middle" font-size="9.5" fill="#137a46">支持 BodyAttribute &amp; 围度反解</text>
+
+        <line x1="372" y1="118" x2="405" y2="118" stroke="#4f7fe8" stroke-width="1.8" marker-end="url(#arr)"/>
+
+        <rect x="408" y="18" width="170" height="58" rx="7" fill="#fff8eb" stroke="#d97706"/>
+        <text x="493" y="40" text-anchor="middle" font-size="11" font-weight="700" fill="#9a4b00">精确伪逆投影 M_r2g</text>
+        <text x="493" y="56" text-anchor="middle" font-size="9.5" fill="#5a6780">ĝ = (AᵀA+εI)⁻¹ Aᵀ·r</text>
+        <text x="493" y="69" text-anchor="middle" font-size="9" fill="#9a4b00">将局部修改投回全局码</text>
+
+        <rect x="408" y="88" width="170" height="58" rx="7" fill="#fff" stroke="#4f7fe8"/>
+        <text x="493" y="110" text-anchor="middle" font-size="11" font-weight="700" fill="#1c2433">BindPose 骨架重建</text>
+        <text x="493" y="127" text-anchor="middle" font-size="9.5" fill="#5a6780">FK(t̄+B_j·r_j) + FixOrients</text>
+        <text x="493" y="140" text-anchor="middle" font-size="9" fill="#4b5563">181骨 (+X轴 · 52贴表0.00mm)</text>
+
+        <rect x="408" y="158" width="170" height="52" rx="7" fill="#eefcf3" stroke="#15803d"/>
+        <text x="493" y="178" text-anchor="middle" font-size="11" font-weight="700" fill="#14532d">蒙皮 SparseMatrixPCA</text>
+        <text x="493" y="195" text-anchor="middle" font-size="9.5" fill="#4b5563">W(ĝ) + 可选调试偏移 Δα</text>
+
+        <line x1="493" y1="76" x2="493" y2="88" stroke="#d97706" stroke-width="1.4"/>
+        <line x1="578" y1="118" x2="615" y2="118" stroke="#4f7fe8" stroke-width="1.8" marker-end="url(#arr)"/>
+        <line x1="578" y1="184" x2="615" y2="134" stroke="#15803d" stroke-width="1.6" marker-end="url(#arr)"/>
+
+        <rect x="618" y="24" width="155" height="62" rx="7" fill="#eefcf3" stroke="#15803d"/>
+        <text x="695" y="46" text-anchor="middle" font-size="11" font-weight="700" fill="#14532d">RBF SparseMatrixPCA</text>
+        <text x="695" y="63" text-anchor="middle" font-size="10" fill="#4b5563">M_rbf(ĝ) + TwistSwing</text>
+        <text x="695" y="77" text-anchor="middle" font-size="9.5" fill="#14532d">由 ĝ 驱动姿态矫正矩阵</text>
+
+        <rect x="618" y="98" width="155" height="90" rx="8" fill="#16233d"/>
+        <text x="695" y="124" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">运行时 LBS + FK</text>
+        <text x="695" y="144" text-anchor="middle" font-size="10" fill="#bdd3ff">输入: 任意关节姿态 θ</text>
+        <text x="695" y="160" text-anchor="middle" font-size="10" fill="#bdd3ff">输出: V_posed, J_world</text>
+        <text x="695" y="176" text-anchor="middle" font-size="10" fill="#7ef2a6">快速交互路径 &lt; 3 ms</text>
+        <line x1="695" y1="86" x2="695" y2="98" stroke="#15803d" stroke-width="1.6" marker-end="url(#arr)"/>
+
+        <line x1="773" y1="143" x2="808" y2="143" stroke="#4f7fe8" stroke-width="1.8" marker-end="url(#arr)"/>
+        <rect x="811" y="98" width="136" height="90" rx="8" fill="#eaf1ff" stroke="#1d5fd6"/>
+        <text x="879" y="128" text-anchor="middle" font-size="11.5" font-weight="700" fill="#163a82">重生成 Body Rig</text>
+        <text x="879" y="147" text-anchor="middle" font-size="10" fill="#374357">OpenRigLogic</text>
+        <text x="879" y="164" text-anchor="middle" font-size="10" fill="#374357">glTF 2.0 (.glb)</text>
+      </svg>
+      <div class="diagram-cap">图 4-1：工业级 BodyModel 层次化 PCA 架构（对标 UE 5.9 MetaHuman，无直接顶点级全局 Shape PCA）</div>
+    </div>
+
+    <h3 id="ch4-je">4.1 关节估计（NNLS）与 27 分区归属</h3>
+    <div class="intuition">
+      <strong>💡 为什么要把 181 根骨骼分成“核心骨 + 表面骨 + 依赖骨”三类？</strong>
+      如果把所有 181 根骨头都混在一起用顶点自由回归，很容易出现两个灾难：一是扭转骨（<code>twist</code>）偏离父子骨连线导致手臂扭曲；二是胸肌/肩胛/膝盖的 52 根表面修型骨（<code>bd_*</code>）在体型变胖变瘦时“悬浮在空气里”或“扎进身体里”。因此本框架严格对齐 MetaHuman，将 181 根骨骼划分为互不相交的三层：
+      <ul>
+        <li><strong>核心骨 𝒞（73 根）</strong>：脊柱、骨盆、四肢主关节、手脚主骨，由<strong>局部骨骼 PCA</strong> 驱动；遇到外部非参数网格（Conform）时，通过<strong>非负稀疏回归（NNLS）</strong>从周围皮肤顶点算出关节中心；</li>
+        <li><strong>表面骨 𝒮（52 根 <code>bd_*</code>）</strong>：锁骨胸大肌、三角肌、二头/三头肌、腹斜肌、臀/膝表面辅助骨，直接 1:1 绑定到母模最近皮肤顶点 <i>ν</i>(<i>s</i>)（<code>M_jv[ν(s), s] = 1.0</code>），<strong>无论体型怎么捏，与体表距离严格为 <code>0.000000 mm</code></strong>；</li>
+        <li><strong>依赖骨 𝒟（56 根）</strong>：含 40 根扭转骨（严格线性插值在骨段两端之间）、14 根末端骨（保持相对父骨静息偏移）以及 2 根位于胸腔内部的 <code>bd_spine_04_breast_l/r</code>（按胸腔骨架+表面贴附骨线性加权定位）。</li>
+      </ul>
+    </div>
+
+    <h4 id="body-joint">阶段 1：非负稀疏关节回归（为什么非要 <i>w</i> ≥ 0 且 ∑<i>w</i> = 1？）</h4>
+    <p>
+      对任意一根核心骨 <i>j</i>，先选出它周围 <i>k</i> 个候选皮肤顶点，把全部 <i>N</i> 个样本的这些顶点坐标堆成矩阵 <b>A</b> ∈ ℝ<sup>3<i>N</i>×<i>k</i></sup>，把真实关节中心堆成 <b>b</b> ∈ ℝ<sup>3<i>N</i></sup>，求解一套<strong>跨所有体型共享</strong>的权重 <b>w</b>：
+    </p>
+    <div class="eq-box">
+      <div class="eq-title">凸组合约束 NNLS 关节回归方程 &amp; 两级推算公式</div>
+      <div class="eq">
+        <span class="mat">w</span><span class="sub">*</span> = arg min<sub><span class="mat">w</span> ≥ 0</sub>
+        { ‖<span class="mat">A</span><span class="mat">w</span> − <span class="mat">b</span>‖<span class="sub">2</span><sup>2</sup>
+        + 100<i>N</i> (<span class="mat">1</span><span class="sup">T</span><span class="mat">w</span> − 1)<sup>2</sup>
+        + <i>λ</i> ‖<span class="mat">w</span>‖<span class="sub">2</span><sup>2</sup> }, &nbsp;&nbsp;
+        <span class="mat">w</span> ← <span class="mat">w</span><span class="sub">*</span> / (<span class="mat">1</span><span class="sup">T</span><span class="mat">w</span><span class="sub">*</span>)<br/>
+        <span class="mat">Ĵ</span><span class="sub">i</span> = <span class="mat">M</span><span class="sub">jj</span><span class="sup">T</span> <span class="mat">M</span><span class="sub">jv</span><span class="sup">T</span> <span class="mat">V</span><span class="sub">i</span>
+      </div>
+      <div class="eq-note">
+        <b>物理意义（为什么绝不能用允许负权重的普通最小二乘？）</b>：如果允许负权重（例如 <code>+5 × 前胸点 − 4 × 后背点</code>），在训练集上看似拟合很准，一旦遇到极胖或极瘦的新角色，就会把关节推到身体外面！强迫 <b>w</b> ≥ 0 且 ∑<i>w<sub>m</sub></i> = 1（几何上叫<strong>凸组合</strong>），就能从数学上把关节位置死死锁在周围皮肤顶点围成的<strong>凸包内部</strong>，永远不可能穿出体表！同时因为 <i>λ</i> &gt; 0，目标函数严格凸，用主动集 NNLS 算法（Lawson-Hanson）必收敛到唯一全局最优解。<br/>
+        <b>两个矩阵的分工</b>：<b>M</b><sub><i>jv</i></sub> ∈ ℝ<sup><i>V</i>×<i>J</i></sup> 负责从皮肤顶点算<strong>核心骨与 52 根表面骨</strong>；<b>M</b><sub><i>jj</i></sub> ∈ ℝ<sup><i>J</i>×<i>J</i></sup> 再把算好的关节位置线性插值出<strong>依赖骨（扭转骨/胸部骨）</strong>。
+      </div>
+    </div>
+
+    <h4 id="body-masks">阶段 2A：27 个 MetaHuman 软分区掩码（单位分解 ∑<sub><i>r</i></sub> <i>M<sub>rv</sub></i> ≡ 1）</h4>
+    <p>
+      MetaHuman 官方将人体划分为 18 个解剖区域（其中手臂、腿、手、脚、胸等 9 个左右对称区拆成 L/R，共 <strong><i>R</i> = 27 个分区</strong>）。要把这些分区迁移到任意自定义新拓扑上，我们做三步：
+    </p>
+    <ol>
+      <li><strong>法线一致的 4-近邻反距离插值</strong>：对目标网格每个顶点 <i>v</i>，找配准后参考模板上最近的 4 个点，剔除法线朝向相反的点（防止手臂内侧错误吸到胸侧的权重），按距离倒数 <i>a<sub>vi</sub></i> = 1/max(<i>d<sub>vi</sub></i>, 10<sup>−4</sup>) 加权迁移掩码；</li>
+      <li><strong>两轮邻域平滑 + 逐顶点归一（单位分解）</strong>：把每个顶点的 27 个分区权重除以它们的总和，保证所有分区加起来<strong>在每个顶点处严格等于 1</strong>：</li>
+    </ol>
+    <div class="eq-box">
+      <div class="eq-title">软分区掩码的单位分解性质（无缝拼接的根本保障）</div>
+      <div class="eq">
+        <i>M<sub>rv</sub></i> = <i>H<sub>rv</sub></i> / (∑<sub><i>s</i>=1..27</sub> <i>H<sub>sv</sub></i>), &nbsp;&nbsp;&nbsp;
+        ∑<sub><i>r</i>=1..27</sub> <i>M<sub>rv</sub></i> ≡ 1 &nbsp;&nbsp;(对任意顶点 <i>v</i> 恒成立)
+      </div>
+      <div class="eq-note">
+        <b>为什么必须满足 ∑<sub><i>r</i></sub> <i>M<sub>rv</sub></i> ≡ 1？</b> 如果腰部和臀部交界处的两个分区权重加起来等于 1.6，那交界处形变就会被叠加两次而鼓起一圈硬棱；如果加起来只有 0.4，交界处就会凹陷撕裂。严格满足单位分解后，把 27 个分区切片全部加回去正好 100% 严丝合缝还原完整人体，同时任意修改腰部（<code>spine_03</code>）时，其它区权重为 0 的地方纹丝不动！<br/>
+        <b>核心骨链归属</b>：体表掩码 <b>M</b> 仅用于软组织；73 根核心骨按解剖结构链<strong>互斥归区</strong>（𝒞<sub><i>r</i></sub> ∩ 𝒞<sub><i>s</i></sub> = ∅），例如左上臂区控制 <code>l_lowarm</code> 相对 <code>l_uparm</code> 的骨长向量，前臂区跨过与腕重合的扭转骨直接控制肘到腕的向量。
+      </div>
+    </div>
+
+    <h3 id="ch4-pca">4.2 自底向上白化两级 PCA 与 <code>guiToRaw</code> 训练闭环</h3>
+    <div class="intuition">
+      <strong>💡 痛点解答：训练样本都是随机全身人体，并没有按“粗腰/长臂”分类，框架怎么把每个部位解耦出来？</strong>
+      这是 MetaHuman 最精妙的<strong>“自底向上（Bottom-Up）三步解耦法”</strong>：
+      <ol>
+        <li><strong>第一步（先拆骨架，斩断上游牵连）</strong>：不看关节的世界坐标（世界坐标里腿长变了会把头和手一起抬高），而是只看每根骨头<strong>相对父关节的局部向量</strong> <b>t</b><sub><i>j</i></sub> = <b>R</b><sub><i>p</i></sub><sup>T</sup>(<b>J</b><sub><i>j</i></sub> − <b>J</b><sub><i>p</i></sub>)。这样“上臂变长”只改肘相对肩的局部长度，绝不污染前臂；然后通过正运动学 FK 向下传递，自然推着前臂和手掌一起往外走，绝不关节穿插！</li>
+        <li><strong>第二步（逆蒙皮剥离骨架，只留纯软组织）</strong>：把每个真实人体用第 3.1 节的 <strong>Inverse-LBS 逆蒙皮</strong>拉回“平均骨架”上——骨架长短差异被瞬间抹平，剩下的顶点位移 <b>ΔU</b><sub><i>i</i></sub> 100% 是纯粹的肌肉/脂肪/胸臀轮廓差异！再乘上 27 张单位分解软掩码，各自独立做 SVD，就得到了彼此零串扰的 27 区软组织基。</li>
+        <li><strong>第三步（二级全局 SVD，把 210 个局部滑条总结成 48 个全局主模式）</strong>：最后把所有人的 44 维局部骨骼系数和 166 维局部软组织系数拼成 210 维大表，再做一次全局 SVD！这样“拖动全局身高/胖瘦滑条”时，其实是在通过载荷矩阵 <b>A</b><sub>global</sub> <strong>协同驱动 210 个局部骨骼与局部软组织滑条</strong>——所以我们根本不需要、也不应该做直接顶点级全局 Shape PCA（那样会让全局和局部打架穿模）。</li>
+      </ol>
+    </div>
+
+    <div class="diagram-card">
+      <svg viewBox="0 0 960 264" xmlns="http://www.w3.org/2000/svg">
+        <!-- Input -->
+        <rect x="10" y="80" width="140" height="104" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+        <text x="80" y="106" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">N 个随机全身样本</text>
+        <text x="80" y="125" text-anchor="middle" font-size="10" fill="#475569">V_i ∈ ℝ^(18439×3)</text>
+        <text x="80" y="141" text-anchor="middle" font-size="10" fill="#475569">J_i ∈ ℝ^(181×3)</text>
+        <text x="80" y="159" text-anchor="middle" font-size="9" fill="#0f766e">含 108 根 bd_* (52贴表)</text>
+        <text x="80" y="174" text-anchor="middle" font-size="9" fill="#b45309">核心骨按结构链分区</text>
+
+        <line x1="150" y1="106" x2="186" y2="58" stroke="#d97706" stroke-width="1.8" marker-end="url(#arr)"/>
+        <line x1="150" y1="158" x2="186" y2="196" stroke="#1d5fd6" stroke-width="1.8" marker-end="url(#arr)"/>
+
+        <!-- Step 1: Joint -->
+        <rect x="188" y="10" width="242" height="102" rx="8" fill="#fff8eb" stroke="#d97706" stroke-width="1.5"/>
+        <text x="309" y="31" text-anchor="middle" font-size="11.5" font-weight="700" fill="#9a4b00">① 白化分区骨骼 PCA (local_joint_*)</text>
+        <text x="309" y="49" text-anchor="middle" font-size="9.5" fill="#374357">核心骨平移 t = Rₚᵀ(Jⱼ − Jₚ)</text>
+        <text x="309" y="65" text-anchor="middle" font-size="9.5" fill="#374357">长骨单轴投影，多骨区截断 SVD</text>
+        <text x="309" y="81" text-anchor="middle" font-size="9.5" font-weight="700" fill="#9a4b00">白化吸收 σ：B̃ = σ·B，r̃ = c/σ (std≡1)</text>
+        <text x="309" y="99" text-anchor="middle" font-size="9.5" font-weight="700" fill="#b45309">输出：44 维 JointMatrix + 白化系数 Z_J</text>
+
+        <!-- Arrow from Step 1 to Step 2 -->
+        <line x1="309" y1="112" x2="309" y2="144" stroke="#1d5fd6" stroke-width="1.8" marker-end="url(#arr)"/>
+        <text x="370" y="132" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1d5fd6">重建骨架 FK(t̂_i)</text>
+
+        <!-- Step 2: Shape -->
+        <rect x="188" y="146" width="242" height="106" rx="8" fill="#eaf1ff" stroke="#1d5fd6" stroke-width="1.5"/>
+        <text x="309" y="167" text-anchor="middle" font-size="11.5" font-weight="700" fill="#163a82">② 白化软组织切片 PCA (local_*)</text>
+        <text x="309" y="185" text-anchor="middle" font-size="9.5" fill="#374357">InverseLBS 拉回平均骨架 → 体表残差 ΔU</text>
+        <text x="309" y="201" text-anchor="middle" font-size="9.5" fill="#374357">乘 27 个单位分解软掩码 M_r (∑M_r ≡ 1)</text>
+        <text x="309" y="217" text-anchor="middle" font-size="9.5" font-weight="700" fill="#163a82">白化吸收 σ：B̃ = σ·B，r̃ = c/σ (std≡1)</text>
+        <text x="309" y="235" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1d5fd6">输出：166 维 Blendshape + 白化系数 Z_S</text>
+
+        <!-- Arrows to Step 3 -->
+        <line x1="430" y1="62" x2="472" y2="112" stroke="#d97706" stroke-width="1.8" marker-end="url(#arr)"/>
+        <line x1="430" y1="198" x2="472" y2="148" stroke="#1d5fd6" stroke-width="1.8" marker-end="url(#arr)"/>
+
+        <!-- Step 3: Global Level-2 -->
+        <rect x="474" y="48" width="234" height="164" rx="8" fill="#fdf4ff" stroke="#9333ea" stroke-width="1.6"/>
+        <text x="591" y="70" text-anchor="middle" font-size="11.5" font-weight="700" fill="#6b21a8">③ 二级全局编码 guiToRaw</text>
+        <text x="591" y="90" text-anchor="middle" font-size="9.5" fill="#374357">对称化白化矩阵 R_sym ∈ ℝ^(N×210)</text>
+        <text x="591" y="108" text-anchor="middle" font-size="9.5" fill="#374357">薄 SVD：R_sym = U Σ Qᵀ</text>
+        <text x="591" y="126" text-anchor="middle" font-size="9.5" font-weight="700" fill="#7e22ce">G = √N · U_{:,:48} ⇒ std(global_k) ≡ 1.0</text>
+        <text x="591" y="144" text-anchor="middle" font-size="9" font-weight="700" fill="#7e22ce">A_global = (1/√N) Q Σ ∈ ℝ^(210×48)</text>
+        <text x="591" y="162" text-anchor="middle" font-size="9.2" fill="#374357">局部协方差精确满足 (1/N)RᵀR ≈ AAᵀ</text>
+        <text x="591" y="179" text-anchor="middle" font-size="9.2" fill="#374357">正则化伪逆 M_r2g = (AᵀA+εI)⁻¹Aᵀ</text>
+        <text x="591" y="198" text-anchor="middle" font-size="9" font-weight="700" fill="#6b21a8">阻尼系数 ε = 10⁻⁸</text>
+
+        <line x1="708" y1="130" x2="736" y2="130" stroke="#15803d" stroke-width="1.8" marker-end="url(#arr)"/>
+
+        <!-- Downstream -->
+        <rect x="738" y="48" width="212" height="164" rx="8" fill="#eefcf3" stroke="#15803d" stroke-width="1.5"/>
+        <text x="844" y="70" text-anchor="middle" font-size="11.5" font-weight="700" fill="#14532d">运行时统一解码</text>
+        <text x="844" y="92" text-anchor="middle" font-size="9.5" fill="#374357">• 全控制统一单位：1.0 = 1σ</text>
+        <text x="844" y="110" text-anchor="middle" font-size="9.5" fill="#374357">• M_gui2raw = [A_global, I_210]</text>
+        <text x="844" y="128" text-anchor="middle" font-size="9.5" fill="#374357">• pose_rigid/driver_* 1:1 直通</text>
+        <text x="844" y="146" text-anchor="middle" font-size="9.5" fill="#374357">• gwm 先验：0.33(全局) / 1.0(局部)</text>
+        <text x="844" y="164" text-anchor="middle" font-size="9.5" fill="#374357">• 蒙皮/RBF：由 ĝ = M_r2g·r 驱动</text>
+        <text x="844" y="190" text-anchor="middle" font-size="9.5" font-weight="700" fill="#15803d">单位扰动直接输出线性化雅可比</text>
+      </svg>
+      <div class="diagram-cap">图 4-2：UE 5.9 同构自底向上白化两级 PCA 与 <code>guiToRaw</code> 训练闭环——全局部基吸收 σ 实现 1.0=1σ 统一量纲，二级无魔数 SVD 生成载荷矩阵 A_global 与自洽伪逆 M_r2g</div>
+    </div>
+
+    <h4 id="body-bone">步骤 ①：局部骨骼 PCA + 白化（Whitening）+ 扭转骨联动</h4>
+    <p>
+      对每个骨架分区 𝒞<sub><i>r</i></sub>，计算核心骨相对其最近核心祖先的局部平移 <b>t</b><sub><i>ij</i></sub> = <b>R</b><sub><i>p</i>(<i>j</i>)</sub><sup>T</sup>(<b>J</b><sub><i>ij</i></sub> − <b>J</b><sub><i>i,p</i>(<i>j</i>)</sub>)，减去均值 <b>t̄</b><sub><i>j</i></sub> 后：
+    </p>
+    <ul>
+      <li><strong>单模式长骨区（如上臂、前臂、大腿、小腿）</strong>：强迫骨长严格沿着平均骨轴单位方向 <b>d</b> = <b>t̄</b><sub><i>j</i></sub> / ‖<b>t̄</b><sub><i>j</i></sub>‖<sub>2</sub> 伸缩，只投影出 1 个纯长度增量 ℓ<sub><i>i</i></sub> = <b>D</b><sub><i>i</i>:</sub><b>d</b>（绝不会让肘关节歪斜）；</li>
+      <li><strong>多模式区（如手掌 11 维、脚 3 维、肩/骨盆 3 维）</strong>：先把左右对称区镜像对齐合并成 2<i>N</i> 样本池保证左右基完全对称，再做截断 SVD 取前 <i>k<sub>r</sub></i> 维；</li>
+      <li><strong>什么是“白化（吸收标准差 <i>s<sub>j</sub></i>）”？</strong> 原始 PCA 中，第 1 模态的滑条范围可能是 <code>[-0.08, +0.08]</code>，而第 5 模态是 <code>[-0.003, +0.003]</code>，量纲极度悬殊。我们把每个模态的真实标准差 <i>s<sub>j</sub></i> <strong>乘进解码基 <b>B</b><sub>dec</sub> = <b>B S</b></strong>，同时把系数除以 <i>s<sub>j</sub></i>（<b>Z</b> = <b>C S</b><sup>−1</sup>），乘积 <b>Z B</b><sub>dec</sub><sup>T</sup> = <b>C B</b><sup>T</sup> 一毫未变，但所有滑条从此统一成<strong>无量纲标准单位：滑条 = +1.0 永远代表比平均人多 1 个标准差（+1σ）</strong>！</li>
+    </ul>
+    <div class="eq-box">
+      <div class="eq-title">局部骨骼白化解码 &amp; 扭转/表面骨联动</div>
+      <div class="eq">
+        <span class="mat">Z</span> = <span class="mat">C</span> <span class="mat">S</span><span class="sup">−1</span>, &nbsp;&nbsp;
+        <span class="mat">B</span><span class="sub">dec</span> = <span class="mat">B</span> <span class="mat">S</span>
+        &nbsp;&nbsp;(保证 std(<i>Z</i><sub>:,<i>j</i></sub>) ≡ 1.0 且 <span class="mat">Z</span><span class="mat">B</span><span class="sub">dec</span><span class="sup">T</span> = <span class="mat">C</span><span class="mat">B</span><span class="sup">T</span>)<br/>
+        <span class="mat">J</span><span class="sub">twist</span> = (1 − <i>α<sub>h</sub></i>)<span class="mat">J</span><span class="sub">a</span> + <i>α<sub>h</sub></i><span class="mat">J</span><span class="sub">b</span>, &nbsp;&nbsp;&nbsp;
+        <span class="mat">J</span><span class="sub">surface</span> = <span class="mat">V</span><span class="sub">ν(s)</span>
+      </div>
+      <div class="eq-note">
+        <b>工程细节</b>：以左上臂 5 根扭转骨为例，它们的在线插值比例 <i>α<sub>h</sub></i> 依次固定为 <code>0, 1/4, 1/2, 3/4, 1</code>。当肘关节 <b>J</b><sub><i>b</i></sub> 沿骨轴伸长 Δ<b>J</b><sub><i>b</i></sub> 时，5 根扭转骨自动按比例同步拉长，皮肤通过 LBS 均匀拉伸，彻底杜绝上臂变长时的关节穿插。52 根表面骨 <b>J</b><sub>surface</sub> 直接锁在目标顶点 <i>ν</i>(<i>s</i>) 上，始终 0.00 mm 贴表。
+      </div>
+    </div>
+
+    <h4 id="body-soft">步骤 ②：逆蒙皮剥离骨架 → 27 区白化软组织 PCA</h4>
+    <p>
+      用步骤 ① 重建出每个人的骨架 <b>T̂</b><sub><i>i</i></sub> = FK(<b>t̂</b><sub><i>i</i></sub>)，按第 3.1 节的 Inverse-LBS 把皮肤顶点 <b>V</b><sub><i>i</i></sub> 拉回到平均骨架 <b>T̄</b> 下，得到剥离骨长后的纯软组织网格 <b>U</b><sub><i>i</i></sub>。减均值 <b>ΔU</b><sub><i>i</i></sub> = <b>U</b><sub><i>i</i></sub> − <b>Ū</b> 后，乘以每个分区的软掩码 <i>M<sub>r</sub></i> 做白化 SVD：
+    </p>
+    <div class="eq-box">
+      <div class="eq-title">单位分解分区软组织分解（加和即精确还原）</div>
+      <div class="eq">
+        <span class="mat">X</span><span class="sub">r,i:</span> = (diag(<span class="mat">M</span><span class="sub">r:</span>) ⊗ <span class="mat">I</span><span class="sub">3</span>) vec(Δ<span class="mat">U</span><span class="sub">i</span>), &nbsp;&nbsp;&nbsp;
+        ∑<sub><i>r</i>=1..27</sub> <span class="mat">X</span><span class="sub">r,i:</span> ≡ vec(Δ<span class="mat">U</span><span class="sub">i</span>)
+      </div>
+      <div class="eq-note">
+        <b>直观效果</b>：因为 27 张软掩码满足 ∑<sub><i>r</i></sub> <i>M<sub>rv</sub></i> ≡ 1，把一个人拆成 27 块独立压缩后再相加，接缝处没有任何重影或塌陷；每个区只压缩自己那块皮肤的胖瘦、肌肉凸起和轮廓细节，共产出 166 维白化软组织基 <b>B</b><sub><i>S</i></sub>。
+      </div>
+    </div>
+
+    <h4 id="body-global">步骤 ③：二级全局 SVD（生成 <code>A_global</code>）与伪逆投影 <code>M_r2g</code></h4>
+    <p>
+      把步骤 ① 得到的 44 维白化骨骼系数 <b>Z</b><sub><i>J</i></sub> 和步骤 ② 得到的 166 维白化软组织系数 <b>Z</b><sub><i>S</i></sub> 横向拼成 <b>R</b> ∈ ℝ<sup><i>N</i>×210</sup>（左右对称通道取均值形成对称矩阵 <b>R</b><sub>sym</sub>），再对 <b>R</b><sub>sym</sub> 做一次二级薄 SVD <b>R</b><sub>sym</sub> ≈ <b>U</b><sub><i>k</i></sub><b>Σ</b><sub><i>k</i></sub><b>Q</b><sub><i>k</i></sub><sup>T</sup>（<i>k</i> = 48）：
+    </p>
+    <div class="eq-box">
+      <div class="eq-title">无魔数白化 <code>A_global</code> 载荷矩阵 &amp; 逆映射 <code>M_r2g</code></div>
+      <div class="eq">
+        <span class="mat">G</span> = √<i>N</i> · <span class="mat">U</span><span class="sub">k</span> &nbsp;(保证 (1/<i>N</i>)<span class="mat">G</span><span class="sup">T</span><span class="mat">G</span> = <span class="mat">I</span><span class="sub">k</span>), &nbsp;&nbsp;&nbsp;
+        <span class="mat">A</span><span class="sub">global</span> = (1/√<i>N</i>) <span class="mat">Q</span><span class="sub">k</span> <span class="mat">Σ</span><span class="sub">k</span> ∈ ℝ<sup>210×48</sup><br/>
+        <span class="mat">r</span> = <span class="mat">A</span><span class="sub">global</span> <span class="mat">g</span> + <span class="mat">ℓ</span>, &nbsp;&nbsp;&nbsp;
+        <span class="mat">ĝ</span> = (<span class="mat">A</span><span class="sub">global</span><span class="sup">T</span><span class="mat">A</span><span class="sub">global</span> + 10<sup>−8</sup><span class="mat">I</span>)<span class="sup">−1</span> <span class="mat">A</span><span class="sub">global</span><span class="sup">T</span> <span class="mat">r</span> = <span class="mat">M</span><span class="sub">r2g</span> <span class="mat">r</span>
+      </div>
+      <div class="eq-note">
+        <b>怎么看懂这个公式？</b><br/>
+        • <b>G</b> 是训练样本的 48 维全局体型码，乘上 √<i>N</i> 后，每一列的标准差严格等于 <code>1.0</code>（与局部 Raw 量纲 100% 一致）；<br/>
+        • <b>A</b><sub>global</sub> 是 UE 5.9 <code>guiToRaw</code> 的核心载荷矩阵：当你把 <code>global_0</code> 拉到 +1.0 时，<b>r</b> = <b>A</b><sub>global</sub><b>g</b> 会按真实人类的统计相关性，<strong>同时拉长全身骨骼（上半块 <b>A</b><sub><i>J</i></sub>）并等比调整全身软组织（下半块 <b>A</b><sub><i>S</i></sub>）</strong>，绝不会像单纯纵轴拉伸那样把人压扁或扯长！<br/>
+        • <b>M</b><sub><i>r</i>2<i>g</i></sub> 是阻尼伪逆：当你用局部滑条 <b>ℓ</b> 单独把手臂捏粗后，总 Raw 向量 <b>r</b> 变了，乘一次 <b>M</b><sub><i>r</i>2<i>g</i></sub> 就能瞬间估算出最接近当前体型的全局码 <b>ĝ</b>，从而全自动带动下游的<strong>自适应蒙皮</strong>和<strong>RBF 姿态修型</strong>跟着同步适配！
+      </div>
+    </div>
+
+    <h4 id="body-sem">步骤 ④：双向语义岭回归（Fat / MF / Muscularity 独立解耦）</h4>
+    <p>
+      训练样本自带标准化的语义标注 <b>S</b>（性别 MF、胖瘦 Fat、肌肉度 Muscularity），我们按 4.0 节的岭回归分别拟合正向（语义 → 潜变量）与反向（潜变量 → 语义）两个线性映射 <b>B</b><sub><i>S</i>→<i>Z</i></sub> = ℛ<sub>0.01<i>N</i></sub>(<b>S</b>, <b>Z</b>) 和 <b>B</b><sub><i>Z</i>→<i>S</i></sub> = ℛ<sub>0.01<i>N</i></sub>(<b>Z</b>, <b>S</b>)。这样既可以用语义滑条直观捏出高/矮/壮/柔的体型，也可以在测量反解时把 <code>Fat / MF / Muscularity</code> 作为软约束与身高、腰围一起联立求解。
+    </p>
+
+    <table>
+      <thead>
+        <tr><th>模态维度</th><th>UE 5.9 MetaHuman 源码定义（<code>body_model.dna</code>）</th><th>OpenHumanStudio v4.0 当前实现（Meta MHR 181 骨 / 27 分区）</th><th>对齐状态</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>全局模态（Global）</strong></td>
+          <td>无顶点级全局 Shape PCA；<code>global_0..14</code>（std=1）经白化 <code>A_global</code> 展开至 429 局部 Raw。</td>
+          <td><strong>48 维</strong>白化全局编码 <code>global_0..47</code> 经 <code>A_global</code> 展开至 <strong>210 维</strong>局部 Raw。</td>
+          <td><b>1:1 白化对齐</b></td>
+        </tr>
+        <tr>
+          <td><strong>局部软组织（Local Shape）</strong></td>
+          <td>27 个解剖分区，奇异值 σ 吸收进 <code>BlendshapeMatrix</code>，Raw 严格 <code>1.0 = 1σ</code>。</td>
+          <td>完整迁移 MetaHuman 27 区，<strong>166 维</strong>白化软组织 PCA，严格满足单位分解 ∑<i>M<sub>rv</sub></i> ≡ 1。</td>
+          <td><b>27 区对齐</b></td>
+        </tr>
+        <tr>
+          <td><strong>分区骨骼（Skeleton）</strong></td>
+          <td>16 个骨架分区共 50 个控制（四肢长骨每段 1 个，手每侧 11 个，足每侧 6 个，肩/骨盆各 3 个）。</td>
+          <td><strong>44 维</strong>局部骨骼 PCA（手每侧 11 个、足每侧 3 个、肩/骨盆 3 个，按有效秩自动截断）。</td>
+          <td><b>按有效秩对齐</b></td>
+        </tr>
+        <tr>
+          <td><strong>姿态控制（Pose）</strong></td>
+          <td><code>pose_rigid_*</code> + <code>pose_driver_*</code> 运行时 1:1 直通 GUI/Raw，与测量反解隔离。</td>
+          <td>同构 <code>pose_rigid_*</code>（6 DOF）+ <code>pose_driver_*</code> 支撑 Conform 保留自定义静息姿态。</td>
+          <td><b>1:1 对齐</b></td>
+        </tr>
+        <tr>
+          <td><strong>蒙皮与 RBF（Skin / RBF）</strong></td>
+          <td>分区 <code>SparseMatrixPCA</code>，由白化伪逆 <code>ĝ = M_r2g · r</code> 全自动驱动。</td>
+          <td>同构分区 <code>SparseMatrixPCA</code>（Skin 54 模 + RBF 8 模，动作 RMSE <code>20.76 → 10.23 mm</code>）。</td>
+          <td><b>1:1 对齐</b></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 id="ch4-skel">4.3 骨架与软组织耦合及独立骨长比例</h3>
+    <div class="intuition">
+      <strong>💡 一眼看懂“骨架 + 软组织”是怎么合成最终体表的：</strong>
+      合成一个新角色只需两步：（1）先把局部软组织滑条加到平均软组织网格上 <b>U</b> = <b>Ū</b> + <b>B</b><sub><i>S</i></sub><b>r</b><sub><i>S</i></sub>（此时骨架还是平均大小）；（2）再用局部骨骼滑条算出新骨架 <b>T</b> = FK(<b>t̄</b> + <b>B</b><sub><i>J</i></sub><b>r</b><sub><i>J</i></sub>)，做一次 LBS 蒙皮，把“挂好肉的网格”顺滑地套到新骨架上！<br/>
+      这种解耦设计直接带来了 UE 5.9 独有的 <strong><code>BodyAttribute</code> 模式开关</strong>：设为 <code>Both</code> 时两者同步生效；设为 <code>Skeleton</code> 时只调骨架不改肉量；设为 <code>Shape</code> 时骨架锁死只捏皮肉。
+    </div>
+    <div class="eq-box">
+      <div class="eq-title">耦合前向合成 &amp; 独立骨长比例缩放（Proportion Override）</div>
+      <div class="eq">
+        <span class="mat">t</span> = <span class="mat">t̄</span> + <span class="mat">B</span><span class="sub">J</span><span class="mat">r</span><span class="sub">J</span>, &nbsp;&nbsp;
+        <span class="mat">U</span> = <span class="mat">Ū</span> + <span class="mat">B</span><span class="sub">S</span><span class="mat">r</span><span class="sub">S</span>, &nbsp;&nbsp;
+        <span class="mat">V</span> = LBS(<span class="mat">U</span>, <span class="mat">W</span><sup>0</sup>, FK(<span class="mat">t</span>), <span class="mat">T̄</span>)<br/>
+        <span class="mat">t</span>′ = [<span class="mat">I</span> + (<i>s</i> − 1)<span class="mat">P</span>]<span class="mat">t</span>, &nbsp;&nbsp;&nbsp;
+        <span class="mat">V</span>′ = LBS(<span class="mat">V</span>, <span class="mat">W</span>, FK(<span class="mat">t</span>′), FK(<span class="mat">t</span>))
+      </div>
+      <div class="eq-note">
+        <b>后置骨长比例缩放（第 2 行）</b>：如果想在捏好的体型上继续做风格化调整（比如腿拉长 1.15×、头放大 1.2×，超出真实人类 PCA 范围），只需把选中骨段（由对角选择矩阵 <b>P</b> 指定）的父相对平移乘以比例因子 <i>s</i>，再以旧骨架 FK(<b>t</b>) 为参考执行一次 LBS 重蒙皮即可。
+      </div>
+    </div>
+
+    <h3 id="ch4-spca">4.4 自适应蒙皮与 RBF 姿态矫正训练</h3>
+    <div class="intuition">
+      <strong>💡 为什么胖子和瘦子不能共用一套蒙皮权重和一套 RBF 修型？</strong>
+      同样是抬起手臂 90°，一个瘦子和一个肌肉男的腋下皮肤折痕位置、三角肌鼓起幅度截然不同。如果在所有体型上写死同一套蒙皮权重和修型量，瘦子就会腋下塌陷、肌肉男就会肩膀鼓包错位。因此，我们对训练集中多个代表性体型分别优化专属蒙皮 <b>W</b><sub><i>i</i></sub> 和专属 RBF 矫正矩阵 <b>C</b><sub><i>i</i></sub>，再用 4.0 节的<strong>岭回归</strong>学会从全局体型码 <b>ĝ</b> 实时预测它们的 <code>SparseMatrixPCA</code> 参数！
+    </div>
+
+    <h4 id="body-skin">阶段 3：自适应蒙皮权重估计（Softmax 保证非负且和为 1）</h4>
+    <p>
+      对带有多姿态 ROM 动画的训练身份，我们用可微 LBS 优化每个顶点激活骨集合 Ω<sub><i>v</i></sub> 上的对数权重 <i>z<sub>vj</sub></i>。套一层 <strong>Softmax</strong> 函数能自动满足物理铁律（权重非负且单顶点总和恒为 1），再加上轻微正则项把权重拉近母模默认权重 <b>W</b><sup>0</sup>：
+    </p>
+    <div class="eq-box">
+      <div class="eq-title">Softmax 参数化蒙皮优化 &amp; 无动作时的几何距离回退</div>
+      <div class="eq">
+        <i>W<sub>vj</sub></i>(<span class="mat">z</span>) = exp(<i>z<sub>vj</sub></i>) / ∑<sub><i>h</i>∈Ω<sub><i>v</i></sub></sub> exp(<i>z<sub>vh</sub></i>), &nbsp;&nbsp;&nbsp;
+        min<sub><span class="mat">z</span></sub> (1/<i>P</i>) ∑<sub><i>p</i>=1..<i>P</i></sub> MSE(LBS(<span class="mat">V</span>, <span class="mat">W</span>(<span class="mat">z</span>), <span class="mat">T</span><sub><i>p</i></sub>, <span class="mat">B</span>) − <span class="mat">Y</span><sub><i>p</i></sub>) + 10<sup>−3</sup> MSE(<span class="mat">W</span> − <span class="mat">W</span><sup>0</sup>)<br/>
+        <span style="font-size:13.5px;color:#4b5563">无动作监督时按骨距缩放：</span>
+        <i>W̃<sub>vj</sub></i> = <i>W<sub>vj</sub></i><sup>0</sup> · clip(((<i>d<sub>vj</sub></i><sup>0</sup> + <i>ε</i>) / (<i>d<sub>vj</sub></i> + <i>ε</i>))<sup>1.2</sup>, 0.5, 2.0), &nbsp;&nbsp;
+        <i>W<sub>vj</sub></i> = <i>W̃<sub>vj</sub></i> / ∑<sub><i>h</i></sub> <i>W̃<sub>vh</sub></i>
+      </div>
+      <div class="eq-note">
+        <b>符号说明</b>：<b>Y</b><sub><i>p</i></sub> 为第 <i>p</i> 帧真实动作扫描网格；<i>d<sub>vj</sub></i> 为顶点 <i>v</i> 到关节 <i>j</i> 的欧氏距离（距离越近权重略增，防止体型极度变粗时蒙皮过渡带漂移）。
+      </div>
+    </div>
+
+    <h4 id="body-rbf">阶段 4：RBF 辅助骨修型矩阵优化 &amp; 跨身份 <code>SparseMatrixPCA</code> 预测</h4>
+    <p>
+      在 ROM 动作帧中，纯 LBS 仍会在肩膀、肘部、髋部、膝盖产生“体积塌陷”。我们让第 3.2 节算出的插值 RBF 激活向量 <b>a</b><sub><i>p</i></sub> ∈ ℝ<sup><i>H</i></sup> 乘以稀疏矫正矩阵 <b>C</b> ∈ ℝ<sup><i>F</i>×<i>H</i></sup>，驱动局部辅助骨（<code>bd_*</code>）的平移和旋转增量 Δ<b>q</b><sub><i>p</i></sub> = <b>C a</b><sub><i>p</i></sub>，并用可微前向管线 ℱ<sub><i>p</i></sub>（TwistSwing + FK + LBS）端到端反向传播求最优 <b>C</b>：
+    </p>
+    <div class="eq-box">
+      <div class="eq-title">局部安全限幅 RBF 训练 &amp; 跨身份 <code>SparseMatrixPCA</code> 线性预测</div>
+      <div class="eq">
+        <span class="mat">C</span> = <span class="mat">1</span><span class="sub">Ω</span> ⊙ clip(<span class="mat">Z</span>, −<span class="mat">b</span>, <span class="mat">b</span>), &nbsp;&nbsp;
+        Δ<span class="mat">q</span><span class="sub">p</span> = <span class="mat">C</span> <span class="mat">a</span><span class="sub">p</span>, &nbsp;&nbsp;
+        min<sub><span class="mat">Z</span></sub> (1/<i>P</i>) ∑<sub><i>p</i></sub> MSE(ℱ<sub><i>p</i></sub>(Δ<span class="mat">q</span><sub><i>p</i></sub>) − <span class="mat">Y</span><sub><i>p</i></sub>) + (1/|Ω|) ∑<sub>(<i>j,h</i>)∈Ω</sub> <i>λ<sub>j</sub> C<sub>jh</sub></i><sup>2</sup><br/>
+        <span class="mat">B</span> = ℛ<sub><i>α</i></sub>(<span class="mat">H</span><span class="sub">N</span><span class="mat">G</span>, <span class="mat">Y</span>), &nbsp;&nbsp;&nbsp;
+        <span class="mat">m̂</span>(<span class="mat">g</span>) = <span class="mat">m̄</span> + <span class="mat">Q</span> <span class="mat">B</span><span class="sup">T</span> (<span class="mat">g</span> − <span class="mat">ḡ</span>)
+      </div>
+      <div class="eq-note">
+        <b>安全门控设计</b>：<b>1</b><sub>Ω</sub> 是解剖作用域掩码（例如左肩动作只允许驱动左肩/左胸的 <code>bd_*</code> 骨，绝不误触右腿）；<code>clip(Z, -b, b)</code> 限制每根辅助骨最大平移/旋转幅度防止乱飞。训练完多个身份后，把 <b>C</b>（或 <b>W</b>）的非零项做分区 PCA 提取系数 <b>Y</b>，再用岭回归 ℛ<sub><i>α</i></sub> 建立 <b>g</b> → <b>m̂</b>(<b>g</b>) 的实时预测公式——运行时只需一次矩阵乘，即可为任意新捏体型生成专属自适应蒙皮与 RBF 修型！
+      </div>
+    </div>
+
+    <h3 id="ch4-meas">4.5 分阶段测量约束反解（<code>Sym → GUI → Raw → PCA</code>）</h3>
+    <div class="intuition">
+      <strong>💡 拖动“腰围 = 72 cm”滑条时，后台 20 毫秒内究竟算了什么？</strong>
+      人类捏体习惯输入直观的物理尺寸（身高、胸围、腰围、臀围、腿长、臂长），但底层驱动模型的是 258 个抽象 PCA 参数。我们采用与 UE 5.9 完全一致的<strong>三层对称反解链路</strong>：
+      <ol>
+        <li><strong>强制对称层（Sym → GUI → Raw）</strong>：只优化对称控制向量 <b>s</b>（左右肢体共享同一变量），通过展开矩阵 <b>P</b> 转成 <b>u</b> = <b>Ps</b>，再经 <code>guiToRaw</code> 变为 <b>r</b> = [<b>A</b>, <b>I</b>]<b>u</b>——从源头上 100% 保证反解出来的左右腿、左右臂绝对对称；</li>
+        <li><strong>全局优先先验（<code>gwm</code> 权重设计）</strong>：对全局控制施加较松的先验权重 <code>0.33</code>，对局部控制施加较紧的权重 <code>1.0</code>。意思就是：<em>“能靠调整体高矮胖瘦解决的，优先调全局比例；整体实在满足不了，再微调局部滑条补差！”</em> 这样把身高从 1.75 m 拉到 1.95 m 时，头身比、肩宽、腿长都会自然协调长大，不会像拉面条一样畸变；</li>
+        <li><strong>分阶段解剖隔离 + 2 步 Cholesky 求解</strong>：按 <code>全局 → 骨盆 → 胸肩 → 手臂 → 腿 → 颈 → 手</code> 逐阶段求解，每个阶段只解锁对应测量目标的 <code>solve_regions</code> 控制列（例如调 <code>Waist</code> 时只开放腰腹区，不会把 <code>High Hip</code> 或肩宽带偏）。</li>
+      </ol>
+    </div>
+
+    <div class="eq-box">
+      <div class="eq-title">Gauss-Newton 带先验正则方程 &amp; 精确平面剖切/曲面测地测量</div>
+      <div class="eq">
+        min<sub><b>δ</b></sub> &nbsp; ‖<span class="mat">W</span><sup>1/2</sup>(<span class="mat">J</span><span class="mat">δ</span> − <span class="mat">e</span>)‖<span class="sub">2</span><sup>2</sup>
+        + <i>λ</i> ‖<span class="mat">L</span><span class="mat">P</span>(<span class="mat">s</span> + <span class="mat">δ</span>)‖<span class="sub">2</span><sup>2</sup>
+        + <i>μ</i> ‖<span class="mat">δ</span>‖<span class="sub">2</span><sup>2</sup><br/>
+        (<span class="mat">J</span><span class="sup">T</span><span class="mat">W</span><span class="mat">J</span> + <i>λ</i><span class="mat">P</span><span class="sup">T</span><span class="mat">L</span><span class="sup">T</span><span class="mat">L</span><span class="mat">P</span> + <i>μ</i><span class="mat">I</span>) <span class="mat">δ</span>
+        = <span class="mat">J</span><span class="sup">T</span><span class="mat">W</span><span class="mat">e</span> − <i>λ</i><span class="mat">P</span><span class="sup">T</span><span class="mat">L</span><span class="sup">T</span><span class="mat">L</span><span class="mat">P</span><span class="mat">s</span>
+      </div>
+      <div class="eq-note">
+        <b>符号说明</b>：<br/>
+        • <b>e</b> = <b>y</b> − <b>f</b>(<b>s</b>) 为当前测量误差向量（目标尺寸减去当前尺寸，单位 cm；语义目标权重为 10）；<br/>
+        • <b>J</b> = (∂<b>f</b>/∂<b>x</b>) <b>D</b><sub><i>s</i></sub> 是测量值对对称控制 <b>s</b> 的解析雅可比矩阵，其中 <b>D</b><sub><i>s</i></sub> = <b>D</b>[<b>A</b>, <b>I</b>]<b>P</b> 由每根 Raw 通道的单位扰动顶点增量拼成（骨骼通道经 FK+LBS 线性化，软组织通道直接取 Blendshape 列）；<br/>
+        • <b>L</b> 为对角先验阵（全局 = 0.33，局部 = 1.0），默认 <i>λ</i> = 1.0、<i>μ</i> = 0.01（步长阻尼防止震荡）；<br/>
+        • <strong>精确平滑围度与曲面臂长</strong>：围度测量用水平截面与网格三角形做精确重心求交（零锯齿平滑闭环），上下臂长沿骨段 16 个重心投影点累加折线长 <i>f</i>(<b>s</b>) = ∑‖<b>p</b><sub><i>i</i>+1</sub> − <b>p</b><sub><i>i</i></sub>‖<sub>2</sub> 并直接给出解析导数；<br/>
+        • <strong>迭代后安全限幅与重投影</strong>：对 <code>local_groin</code> 与 <code>local_pelvis_0</code> 做 ±2σ 安全裁剪（防裆部穿模），最后用 <b>g</b> = <b>M</b><sub><i>r</i>2<i>g</i></sub><b>r</b><sub>*</sub>, <b>ℓ</b> = <b>r</b><sub>*</sub> − <b>A g</b> 无损分解回 GUI 状态，保证 <b>A g</b> + <b>ℓ</b> ≡ <b>r</b><sub>*</sub>。
+      </div>
+    </div>
+
+    <h3 id="ch4-humanoit">4.6 v4.0 Humanoit 身体交互与扩展体系</h3>
+    <p>
+      在对齐 UE 5.9 MetaHuman 数学内核的基础上，OpenHumanStudio v4.0 完整集成了开源标杆 <strong>Humanoit</strong> 的工业级捏体交互与后置雕塑能力（核心实现位于 <code>openhuman/core/body_extensions.py</code>）：
+    </p>
+    <ul>
+      <li><strong>Auto-Pin 自动锁定多约束协同</strong>：在测量面板拖动或输入任意滑条（如先调 <code>Height = 1.80 m</code>，再调 <code>Waist = 0.72 m</code>）时，系统自动为已编辑项打上绿色图钉 <code>📌 Pin</code>；随后调节其他围度时，求解器将所有已钉选目标一并纳入联立方程，绝不会“调腰围把刚定好的身高改跑偏”。点击左侧图钉可单独解锁，底部按钮一键清空所有钉选。</li>
+      <li><strong>Stable Fat vs Creator Fat（两套体脂语义模式）</strong>：支持在 <code>Stable Fat</code>（对体型轮廓做平滑均衡分布、抗极端畸变）与 <code>Creator Fat</code>（直接映射原生 Fat 语义、动态范围更大）之间实时切换，并支持动态随当前身高缩放的测量安全范围（<code>variableInputRange</code>）以及“解锁超限范围”开关（用于风格化/奇幻夸张体型）。</li>
+      <li><strong>后置局部比例与胸臀精雕（<code>BodySculptExtensions</code>）</strong>：在 PCA + 测量反解之后叠加无损后处理雕塑层，提供 <code>头身比/臂长/腿长/肩宽/躯干长</code> 比例滑条，以及独立的 <code>乳房大小 / 挺拔度 / 间距</code> 与 <code>臀部丰满度 / 提臀度</code> 雕塑。所有后置变形完成后均会<strong>重新对 52 根表面 <code>bd_*</code> 骨骼执行贴表刷新</strong>，确保导出 Rig 依然严格保持 <code>0.000000 mm</code> 零悬空。</li>
+      <li><strong>三向圆形混血盘（3-Way Circular Blend Pad）与快捷工具</strong>：支持把 3 个已保存的预设体型放在圆形混合盘的 120° 顶点上，拖动圆点通过重心权重 <i>w<sub>k</sub></i> 实时平滑混血；支持 <code>I</code> 键一键呼出 Control Finder 快速搜索全部滑条、点击数值直接键入、双击单条重置、<code>Shift</code> 精细微调、<code>Ctrl+Z</code> 撤销、AIST 2D 凸包测绘围度检查以及一键导出 <code>CSV</code> 尺寸报表。</li>
+    </ul>
+  </section>
+
+  <!-- ==================== CH 5 ==================== -->
+  <section class="chapter" id="ch5">
+    <h2>5. 工业级 Face 雕塑、逆向 RigLogic 与 GeneCode 标定</h2>
+
+    <div class="intuition">
+      <strong>💡 一句话理清“捏脸（静态身份）”和“表情动画（RigLogic）”的边界：</strong>
+      很多初学者容易混淆：<code>JawOpen</code>（张嘴）、<code>Smile</code>（微笑）是<strong>动态表情动画</strong>，由 <code>OpenRigLogic</code> 运行时驱动；而“鹰钩鼻、丹凤眼、方下颌、厚嘴唇”是<strong>静态中性脸型</strong>，由 <code>PatchBlendModel</code> 塑造。两者绝不混用——当你捏出一张全新的静态脸型后，<code>GeneCode</code> 标定器会在毫秒内把整套 52 ARKit + 4 PSD 表情矩阵个性化迁移到这张新脸上！
+    </div>
+
+    <h3 id="ch5-pbm">5.1 16 分区联合 <code>PatchBlendModel</code>（顶点 + 关节同编同解）</h3>
+    <div class="intuition">
+      <strong>💡 为什么要把“关节 + 顶点”绑在一起做局部 PCA，还要先减去每个分区的重心？</strong>
+      <ol>
+        <li><strong>顶点与关节打包在一起（<b>P</b><sub><i>i</i></sub> = [<b>J</b><sub><i>i</i></sub>; <b>V</b><sub><i>i</i></sub>]）</strong>：当你把“眼睛”捏大或把“嘴角”捏宽时，眼睑骨和嘴角骨必须 100% 同步跟着皮肤走，否则一做眨眼或微笑就会严重错位。打包进同一个矩阵做 PCA 后，任意拖动一个五官滑条，<strong>皮肤和 64 根面部骨骼自动严丝合缝联动</strong>！</li>
+        <li><strong>先减去每个分区的加权重心 <b>c</b><sub><i>ir</i></sub>（消除刚体平移）</strong>：如果直接对眼睛区域的坐标做 PCA，主成分里会混杂“眼睛偏高/偏低”的位置变化和“双眼皮/杏仁眼”的形状变化。先减掉区域加权重心，就把<strong>“位置/大小/朝向（Gizmo 相似变换）”</strong>和<strong>“纯五官形状（局部 PCA）”</strong>彻底解耦开；最后再通过加权平均无缝融合 16 个重叠分区的接缝！</li>
+      </ol>
+    </div>
+
+    <div class="eq-box">
+      <div class="eq-title">分区域去重心联合 PCA &amp; 重叠接缝软融合公式</div>
+      <div class="eq">
+        <span class="mat">P</span><span class="sub">i</span> = [<span class="mat">J</span><span class="sub">i</span> ; <span class="mat">V</span><span class="sub">i</span>] ∈ ℝ<sup>(<i>J</i>+<i>V</i>)×3</sup>, &nbsp;&nbsp;&nbsp;
+        <span class="mat">c</span><span class="sub">ir</span> = <span class="mat">P</span><span class="sub">ir</span><span class="sup">T</span> <span class="mat">p</span><span class="sub">r</span>, &nbsp;&nbsp;&nbsp;
+        <span class="mat">D</span><span class="sub">ir</span> = (<span class="mat">I</span> − <span class="mat">1</span><span class="mat">p</span><span class="sub">r</span><span class="sup">T</span>)(<span class="mat">P</span><span class="sub">ir</span> − <span class="mat">P̄</span><span class="sub">r</span>)<br/>
+        <span class="mat">y</span><span class="sub">ir,j</span> = <i>s<sub>r</sub></i> <span class="mat">R</span><span class="sub">r</span> (<span class="mat">L̄</span><span class="sub">rj</span> + <span class="mat">D̂</span><span class="sub">ir,j</span>) + <span class="mat">c̄</span><span class="sub">r</span> + <span class="mat">t</span><span class="sub">r</span>, &nbsp;&nbsp;&nbsp;
+        <span class="mat">P̂</span><span class="sub">ij</span> = ( ∑<sub><i>r</i></sub> <i>w<sub>rj</sub></i> <span class="mat">y</span><span class="sub">ir,j</span> ) / ( ∑<sub><i>r</i></sub> <i>w<sub>rj</sub></i> )
+      </div>
+      <div class="eq-note">
+        <b>符号说明</b>：<i>w<sub>rj</sub></i> 是第 <i>j</i> 个点（顶点或面部关节）属于第 <i>r</i> 个五官分区（额头、左右眼、鼻梁、鼻翼、上唇、下唇、下巴等共 16 区）的软权重，<b>p</b><sub><i>r</i></sub> = <b>w</b><sub><i>r</i></sub> / ∑<i>w<sub>r</sub></i> 为归一化重心权；<b>D</b><sub><i>ir</i></sub> 是扣除了重心平移后的纯形状差（对非基础区乘 <code>diag(w)</code> 让边界自然衰减至 0，保证修改上唇绝不拉歪鼻子或下巴）；(<i>s<sub>r</sub></i>, <b>R</b><sub><i>r</i></sub>, <b>t</b><sub><i>r</i></sub>) 是该五官的 Gizmo 缩放/旋转/平移参数；最后按权重比把各重叠区的预测 <b>y</b><sub><i>ir,j</i></sub> 平滑混合为最终头部坐标 <b>P̂</b><sub><i>ij</i></sub>。面部语义（11 维）与自适应面蒙皮（27 模）则沿用第 4 章的岭回归 ℛ<sub><i>α</i></sub> 从拼接潜变量 <b>Z</b> = [<b>Z</b><sub>1</sub>..<b>Z</b><sub>16</sub>] 直接预测。
+      </div>
+    </div>
+
+    <h3 id="ch5-rl">5.2 <code>OpenRigLogic</code> 完整控制曲线计算图与求导细节</h3>
+    <div class="diagram-card">
+      <svg viewBox="0 0 960 220" xmlns="http://www.w3.org/2000/svg">
+        <rect x="10" y="55" width="128" height="106" rx="8" fill="#eaf1ff" stroke="#1d5fd6" stroke-width="1.6"/>
+        <text x="74" y="82" text-anchor="middle" font-size="11.5" font-weight="700" fill="#163a82">GUI 控制曲线 g</text>
+        <text x="74" y="102" text-anchor="middle" font-size="10" fill="#4b5563">52 ARKit / FACS</text>
+        <text x="74" y="118" text-anchor="middle" font-size="10" fill="#4b5563">或自定义双向曲线</text>
+        <text x="74" y="138" text-anchor="middle" font-size="9.5" fill="#1d5fd6">分段线性 slope·g+cut</text>
+
+        <line x1="138" y1="108" x2="172" y2="108" stroke="#4f7fe8" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="175" y="65" width="115" height="86" rx="8" fill="#fff" stroke="#4f7fe8" stroke-width="1.6"/>
+        <text x="232" y="95" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1c2433">Raw Controls r</text>
+        <text x="232" y="114" text-anchor="middle" font-size="10" fill="#5a6780">单向非负 [0, 1]</text>
+        <text x="232" y="132" text-anchor="middle" font-size="9.5" fill="#137a46">边界直通梯度</text>
+
+        <line x1="290" y1="108" x2="328" y2="52" stroke="#4f7fe8" stroke-width="1.6" marker-end="url(#arr)"/>
+        <line x1="290" y1="108" x2="328" y2="108" stroke="#4f7fe8" stroke-width="1.6" marker-end="url(#arr)"/>
+        <line x1="290" y1="108" x2="328" y2="164" stroke="#4f7fe8" stroke-width="1.6" marker-end="url(#arr)"/>
+
+        <rect x="331" y="20" width="150" height="52" rx="7" fill="#fff8eb" stroke="#d97706"/>
+        <text x="406" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="#9a4b00">PSD 乘积组合层</text>
+        <text x="406" y="59" text-anchor="middle" font-size="10" fill="#5a6780">p_k = ∏ clamp(c_j)·w</text>
+
+        <rect x="331" y="82" width="150" height="52" rx="7" fill="#fff8eb" stroke="#d97706"/>
+        <text x="406" y="104" text-anchor="middle" font-size="11" font-weight="700" fill="#9a4b00">ML 神经网络层</text>
+        <text x="406" y="121" text-anchor="middle" font-size="10" fill="#5a6780">2~3层 ReLU MLP</text>
+
+        <rect x="331" y="144" width="150" height="52" rx="7" fill="#fff8eb" stroke="#d97706"/>
+        <text x="406" y="166" text-anchor="middle" font-size="11" font-weight="700" fill="#9a4b00">RBF 驱动核层</text>
+        <text x="406" y="183" text-anchor="middle" font-size="10" fill="#5a6780">四元数测地核激活</text>
+
+        <line x1="481" y1="46" x2="518" y2="100" stroke="#d97706" stroke-width="1.6" marker-end="url(#arr)"/>
+        <line x1="481" y1="108" x2="518" y2="108" stroke="#d97706" stroke-width="1.6" marker-end="url(#arr)"/>
+        <line x1="481" y1="170" x2="518" y2="116" stroke="#d97706" stroke-width="1.6" marker-end="url(#arr)"/>
+
+        <rect x="521" y="72" width="110" height="72" rx="8" fill="#16233d"/>
+        <text x="576" y="99" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">总控制向量 c</text>
+        <text x="576" y="117" text-anchor="middle" font-size="9.5" fill="#9ec5ff">[r, p_psd, m_ml, b_rbf]</text>
+        <text x="576" y="133" text-anchor="middle" font-size="9.5" fill="#7ef2a6">psd_gain 诊断</text>
+
+        <line x1="631" y1="108" x2="668" y2="45" stroke="#4f7fe8" stroke-width="1.6" marker-end="url(#arr)"/>
+        <line x1="631" y1="108" x2="668" y2="108" stroke="#4f7fe8" stroke-width="1.6" marker-end="url(#arr)"/>
+        <line x1="631" y1="108" x2="668" y2="172" stroke="#4f7fe8" stroke-width="1.6" marker-end="url(#arr)"/>
+
+        <rect x="671" y="18" width="144" height="52" rx="7" fill="#eefcf3" stroke="#15803d"/>
+        <text x="743" y="39" text-anchor="middle" font-size="10.5" font-weight="700" fill="#14532d">64 骨 JointMatrix</text>
+        <text x="743" y="56" text-anchor="middle" font-size="9.5" fill="#4b5563">ΔJ = α_j · M_joint·c → FK</text>
+
+        <rect x="671" y="82" width="144" height="52" rx="7" fill="#eefcf3" stroke="#15803d"/>
+        <text x="743" y="103" text-anchor="middle" font-size="10.5" font-weight="700" fill="#14532d">残差 Blendshape</text>
+        <text x="743" y="120" text-anchor="middle" font-size="9.5" fill="#4b5563">V_bs = V₀ + α_bs · M_bs·c</text>
+
+        <rect x="671" y="146" width="144" height="52" rx="7" fill="#f3e8ff" stroke="#7e22ce"/>
+        <text x="743" y="167" text-anchor="middle" font-size="10.5" font-weight="700" fill="#6b21a8">Animated Wrinkles</text>
+        <text x="743" y="184" text-anchor="middle" font-size="9.5" fill="#581c87">6 条动态皱纹贴图权重</text>
+
+        <line x1="815" y1="44" x2="848" y2="95" stroke="#15803d" stroke-width="1.6" marker-end="url(#arr)"/>
+        <line x1="815" y1="108" x2="848" y2="108" stroke="#15803d" stroke-width="1.6" marker-end="url(#arr)"/>
+        <rect x="851" y="64" width="98" height="88" rx="8" fill="#1d5fd6"/>
+        <text x="900" y="96" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">自适应 LBS</text>
+        <text x="900" y="114" text-anchor="middle" font-size="10" fill="#d6e4ff">W_face(z)</text>
+        <text x="900" y="132" text-anchor="middle" font-size="10" fill="#7ef2a6">→ V_final</text>
+      </svg>
+      <div class="diagram-cap">图 5-1：OpenRigLogic 完整计算图（支持运行期独立调节 <code>joint_gain</code>、<code>bs_gain</code>、<code>psd_gain</code> 与面部蒙皮模态）</div>
+    </div>
+    <p>
+      <strong>看图速览执行顺序</strong>：动画师或面捕输入 52 条 GUI 曲线 <b>g</b> → 分段线性拆分为非负 Raw 控制 <b>r</b> → 乘出高阶组合激活 <b>p</b><sub>psd</sub>（如 <code>微笑 × 张嘴</code>）→ 拼成总控制向量 <b>c</b> → 并行驱动 <strong>64 根面部骨骼（负责大尺度圆弧运动，如张嘴和眼皮绕球滚动）</strong>、<strong>绑定空间残差 Blendshape（负责法令纹、酒窝等细腻皮肤褶皱）</strong>和<strong>6 条动态皱纹贴图权重</strong> → 最终由自适应蒙皮 LBS 一步合成表情网格！
+    </p>
+
+    <h3 id="ch5-rev">5.3 逆向 RigLogic 编译（怎么把纯表情网格反编成“骨骼 + 残差 + PSD”？）</h3>
+    <div class="intuition">
+      <strong>💡 为什么要费劲做“骨骼 + 残差”混合编译，而不直接存 52 个纯 Blendshape？</strong>
+      纯 Blendshape 只能让顶点走直线——例如张嘴 45° 时，线性插值到 50% 会让下巴往喉咙里缩水（弧线变弦线），而且眼球和下牙齿没法跟着下颌骨做刚体旋转！MetaHuman 的核心机密就是把每个表情拆成<strong>“骨骼负责 85% 大弧度主运动 + 残差 Blendshape 补齐剩下 15% 的皮肤褶皱”</strong>。我们的 <code>ReverseRigCompiler</code> 用三步把任意自定义拓扑的表情库自动反编译成这套工业级 RigLogic：
+      <ol>
+        <li><strong>Step 1（可微 LBS 先找最优骨骼运动 <b>q</b><sub>*</sub>）</strong>：在合法解剖活动范围 ℬ 内（如眼球只能纯旋转不能平移），用 Adam 反向传播找出最贴合目标表情网格 <b>T</b> 的关节平移 <b>t</b> 与旋转 <b>θ</b>，并加轻微 L1 稀疏惩罚只激活该表情真正用到的几根骨头；</li>
+        <li><strong>Step 2（Inverse-LBS 精确抠出绑定空间皮肤残差 <b>b</b>）</strong>：算出骨骼动完之后还差哪一点细节，用第 3.1 节的逆蒙皮 <b>F</b><sup>−1</sup> 把差值精准转回<strong>绑定空间（Bind Space）</strong>，确保运行时“先加残差再 LBS 蒙皮”后误差降至 <strong><code>0.001 mm</code> 零误差还原</strong>；</li>
+        <li><strong>Step 3（PSD 组合表情的容斥顺序编译，杜绝重复叠加）</strong>：当“微笑 + 张嘴”同时发生时，如果直接把组合表情单独编进去，运行时就会叠加 <code>微笑 + 张嘴 + 组合</code> 导致变形翻倍！所以我们按严格子集顺序先累加低阶单项贡献（<b>q</b><sub>0</sub>, <b>V</b><sub>pre</sub>），<strong>只把“超过单项叠加的纯非线性差额”写进组合列 <b>b</b><sub><i>S</i></sub></strong>！</li>
+      </ol>
+    </div>
+
+    <div class="eq-box">
+      <div class="eq-title">逆向 RigLogic 三步编译方程（单项编译 &amp; PSD 容斥组合编译）</div>
+      <div class="eq">
+        <span class="mat">q</span><span class="sub">*</span> = arg min<sub><span class="mat">q</span>∈ℬ</sub>
+        [ MSE(<i>F</i>(<span class="mat">V</span><span class="sub">0</span>, <span class="mat">q</span>) − <span class="mat">T</span>)
+        + <i>λ<sub>t</sub></i> MSE(<span class="mat">t</span>) + <i>λ<sub>θ</sub></i> MSE(<span class="mat">θ</span>)
+        + <i>λ</i><sub>1</sub> (‖<span class="mat">t</span>‖<sub>1</sub> + ‖<span class="mat">θ</span>‖<sub>1</sub>)/<i>d</i> ]<br/>
+        <span class="mat">b</span> = (<span class="mat">A</span> + 10<sup>−6</sup><span class="mat">I</span>)<span class="sup">−1</span> (<span class="mat">T</span> − <span class="mat">a</span>) − <span class="mat">V</span><span class="sub">0</span> &nbsp;&nbsp;(单表情绑定空间精确残差)<br/>
+        <span class="mat">q</span><span class="sub">0</span> = ∑<sub><i>A</i>⊊<i>S</i></sub> <span class="mat">q</span><span class="sub">A</span>, &nbsp;&nbsp;
+        <span class="mat">V</span><span class="sub">pre</span> = <span class="mat">V</span><span class="sub">0</span> + ∑<sub><i>A</i>⊊<i>S</i></sub> <span class="mat">b</span><span class="sub">A</span>, &nbsp;&nbsp;
+        <span class="mat">b</span><span class="sub">S</span> = <i>F</i><sub><span class="mat">q</span><sub>0</sub>+Δ<span class="mat">q</span><sub><i>S</i></sub></sub><sup>−1</sup>(<span class="mat">T</span><span class="sub">S</span>) − <span class="mat">V</span><span class="sub">pre</span>
+      </div>
+      <div class="eq-note">
+        <b>安全护栏</b>：（1）如果骨骼优化后均方误差没有降到中立误差的 98% 以下（说明该表情几乎是纯皮肤褶皱如皱鼻），自动置 <b>q</b><sub>*</sub> = <b>0</b> 不强行乱动骨头；（2）如果逆蒙皮残差出现病态放大（‖<b>b</b>‖<sub>∞</sub> &gt; 1.15 ‖<b>T</b> − <b>V</b><sub>0</sub>‖<sub>∞</sub> + 10<sup>−4</sup>），自动安全回退到纯 Blendshape <b>b</b> = <b>T</b> − <b>V</b><sub>0</sub>；（3）可选神经矫正层 <i>f<sub>θ</sub></i>(<b>c</b>)<b>B</b> 可进一步拟合编译后的任意高阶非线性残差。
+      </div>
+    </div>
+
+    <h3 id="ch5-gc">5.4 <code>GeneCode</code> 跨身份个性化表情标定</h3>
+    <div class="intuition">
+      <strong>💡 捏出一张世界上不存在的新脸后，怎么在几毫秒内自动算出这张脸专属的“微笑、眨眼、挑眉”？</strong>
+      你不可能要求用户捏完脸后再去手动雕刻 56 套表情！<code>GeneCode</code> 的核心思想非常巧妙：在训练阶段，我们手头有 <i>n</i> 个真实人类，既有他们的<strong>中立脸编码 <b>z</b><sub><i>i</i></sub></strong>，也有给他们编译好的<strong>全套表情骨骼与残差 [<b>q</b><sub><i>i</i>1</sub>, <b>b</b><sub><i>i</i>1</sub>, ..., <b>q</b><sub><i>iM</i></sub>, <b>b</b><sub><i>iM</i></sub>]</strong>。把“中立脸”和“全套表情”拼成同一条长向量 <b>y</b><sub><i>i</i></sub> 做一次联合 SVD，模型就学会了<strong>“长什么样的脸，笑起来嘴角和苹果肌应该怎么动”</strong>的跨人群规律。<br/>
+      运行时，当你捏出一张新脸（此时我们只观测到中立脸 <b>y</b><sub><i>o</i></sub>），只需用 4.0 节的<strong>岭回归</strong>解出最匹配这张脸的隐码 <b>x</b>，然后直接把缺失的那一半（全套 56 个个性化表情矩阵 <b>ŷ</b><sub><i>e</i></sub>）读出来即可！
+    </div>
+
+    <div class="eq-box">
+      <div class="eq-title">GeneCode 联合子空间分解 &amp; 条件岭回归个性化表情预测</div>
+      <div class="eq">
+        <span class="mat">y</span><span class="sub">i</span> = [<span class="mat">z</span><span class="sub">i</span> ; <span class="mat">q</span><span class="sub">i1</span> ; <span class="mat">b</span><span class="sub">i1</span> ; … ; <span class="mat">q</span><span class="sub">iM</span> ; <span class="mat">b</span><span class="sub">iM</span>], &nbsp;&nbsp;&nbsp;
+        <span class="mat">B</span> = <span class="mat">Q</span><span class="sub">k</span> <span class="mat">Σ</span><span class="sub">k</span> / √max(<i>n</i>−1, 1) &nbsp;&nbsp;⇒&nbsp;&nbsp;
+        <span class="mat">y</span> ≈ <span class="mat">μ</span> + <span class="mat">B</span><span class="mat">x</span><br/>
+        (<span class="mat">A</span><span class="sup">T</span><span class="mat">A</span> + <i>λ</i><span class="mat">I</span>)<span class="mat">x</span> = <span class="mat">A</span><span class="sup">T</span>(<span class="mat">y</span><span class="sub">o</span> − <span class="mat">P</span><span class="sub">o</span><span class="mat">μ</span>), &nbsp;&nbsp;&nbsp;
+        <span class="mat">ŷ</span><span class="sub">e</span> = <span class="mat">P</span><span class="sub">e</span> [<span class="mat">μ</span> + <span class="mat">B</span> · clip(<span class="mat">x</span>, −4, 4)]
+      </div>
+      <div class="eq-note">
+        <b>符号说明</b>：<b>P</b><sub><i>o</i></sub> 是“观测选择器”（挑出已知的中立脸块，记 <b>A</b> = <b>P</b><sub><i>o</i></sub><b>B</b>）；<b>P</b><sub><i>e</i></sub> 是“预测选择器”（挑出待生成的 56 套表情块）；<code>clip(x, -4, 4)</code> 把隐码限制在 ±4σ 生理合理区间内，防止极端卡通捏脸把眨眼或微笑预测飞掉。值得注意的是，对于 <b>A</b> 的零空间方向（即中立脸上看不出来的纯个性习惯，<b>v</b> ∈ ker <b>A</b>），岭回归会自动置 <b>v</b><sup>T</sup><b>x</b> = 0，优雅地退回到人群平均自然表情。
+      </div>
+    </div>
+
+    <h3 id="ch5-warp">5.5 球面闭眼贴合、MetaHuman 牙齿子系统与细节迁移</h3>
+    <ul>
+      <li><strong>球面眼睑贴合闭眼标定（Spherical Eyelid-Sliding Blink）</strong>：相比纯线性 Blendshape 向下拉动眼睑造成的漏白缝或穿透眼球，系统为左右眼球拟合精确球心 <b>c</b><sub>eye</sub> 与半径 <i>r</i><sub>eye</sub>，结合下眼睑 +2.2 mm 协同上抬、全宽睑缘轮廓软限幅与球面包裹约束 ‖<b>v</b> − <b>c</b><sub>eye</sub>‖ ≥ <i>r</i><sub>eye</sub> + 1.8 mm，使闭眼弧面紧贴眼球且零漏缝、零穿模。</li>
+      <li><strong>1:1 MetaHuman 牙齿静态雕塑与刚体绑定（<code>core/teeth.py</code>）</strong>：完整实现 UE 5.9 <code>FMetaHumanCharacterTeethProperties</code> 的 11 项几何控制（<code>ToothLength / ToothSpacing / UpperShift / LowerShift / Overbite / Overjet / WornDown / Polycanine / RecedingGums / Narrowness / Variation</code>），上牙弓刚体绑定至 <code>head</code>、下牙弓刚体绑定至 <code>jaw</code>，张嘴动画时下牙随下颌骨精确刚体运动；雕塑时仅通过独立临时「张嘴预览」查看口腔，绝不污染静态中性脸。</li>
+      <li><strong>附属件 3D 体素网格 Warp（<code>VolumetricGridMorpher</code>）</strong>：对母模到新脸的位移场拟合正则化 3D Thin-Plate Spline 鞍点线性系统 <code>[K+λI, P; P^T, 0] [W; A] = [Δ; 0]</code>（核 φ(<i>r</i>) = <i>r</i>）。对眼球/牙齿进一步用 Procrustes 相似变换投影（<code>morph_rigid_part</code>），保证眼球严格保持球形不拉伸且精准居中于新眼眶。</li>
+      <li><strong>梯度域形变迁移（<code>deformation_transfer</code>）</strong>：当用户做了超出训练集分布的非参数自由雕刻 Δ<b>V</b> 时，计算每个三角面的源形变梯度 <b>S</b><sub><i>f</i></sub> = <b>M</b><sub>src1,<i>f</i></sub> <b>M</b><sub>src0,<i>f</i></sub><sup>−1</sup>，求解全局稀疏泊松最小二乘把表情形变梯度保角迁移到精雕网格上。</li>
+    </ul>
+
+    <h3 id="ch5-humanoit">5.6 v4.0 Humanoit 脸部交互：36 关键点 3D 拖拽、Wendland RBF 与视线追踪</h3>
+    <div class="intuition">
+      <strong>💡 告别枯燥拖 128 个抽象 PCA 滑条——像捏粘土一样直接在 3D 人脸上拖拽五官！</strong>
+      OpenHumanStudio v4.0 在 <code>openhuman/core/face_sculpt.py</code> 与前端 Studio 中完整实现了 Humanoit 的 <strong>3D Face Markers 直接雕塑系统</strong>、<strong>紧凑支撑 Wendland C² RBF 精雕层</strong>与<strong>活体眼球追踪/微动系统</strong>，让“宏观五官捏脸（PCA）”和“毫米级精雕（RBF）”双层无缝协同：
+    </div>
+    <ul>
+      <li><strong>36 个自动解剖关键点（3D Face Markers）</strong>：跨任意自定义头部拓扑自动发现 36 个成对左右对称解剖锚点（鼻尖、鼻翼、鼻梁、眉峰、内外眼角、上下眼睑、颧骨、嘴角、人中、上下唇珠、下颌角、下巴等）。支持<strong>视口直接鼠标拖拽</strong>（沿屏幕平面移动）、按住 <code>Shift</code> 沿视口法向<strong>调节 Z 轴景深</strong>、按住 <code>Alt</code> 点击<strong>钉住锚点（Pin）</strong>防止周边被带跑偏，以及一键切换<strong>左右镜像对称模式</strong>。</li>
+      <li><strong>两步稳定化 Cholesky 岭回归 Patch-PCA 求解（<code>FaceLandmarkSculptor</code>）</strong>：拖拽关键点时，并不直接粗暴拉扯单个顶点（那样会扯出尖刺），而是反解出最符合真实人类解剖规律的 16 区 Patch-PCA 系数 <b>z</b>。钉住的锚点赋予超高权重 <i>W</i><sub>pin</sub> = 20,000，再做第二轮邻域锚点稳态回拉，确保拉高鼻梁时眼角纹丝不动：</li>
+    </ul>
+    <div class="eq-box">
+      <div class="eq-title">3D 锚点 Patch-PCA 反解 &amp; 紧凑支撑 Wendland C² RBF 精雕层</div>
+      <div class="eq">
+        (<span class="mat">J</span><span class="sub">m</span><span class="sup">T</span> <span class="mat">W</span><span class="sub">m</span> <span class="mat">J</span><span class="sub">m</span> + <i>λ</i><sub>pca</sub> <span class="mat">I</span>) Δ<span class="mat">z</span>
+        = <span class="mat">J</span><span class="sub">m</span><span class="sup">T</span> <span class="mat">W</span><span class="sub">m</span> Δ<span class="mat">p</span><span class="sub">target</span><br/>
+        <i>φ</i>(<i>r</i>) = (1 − <i>r</i>)<sub>+</sub><sup>4</sup> (4<i>r</i> + 1), &nbsp;&nbsp;
+        <i>r</i> = ‖<span class="mat">v</span> − <span class="mat">c</span><sub><i>k</i></sub>‖<sub>2</sub> / <i>R<sub>k</sub></i>, &nbsp;&nbsp;
+        Δ<span class="mat">v</span><sub>RBF</sub> = ∑<sub><i>k</i></sub> <i>φ</i>(<i>r<sub>k</sub></i>) <span class="mat">w</span><span class="sub">k</span>
+      </div>
+      <div class="eq-note">
+        <b>双层模式分工</b>：<br/>
+        • <b>常规模式（Patch-PCA）</b>：通过上式 Cholesky 求解 <b>Δz</b>，保证脸型永远落在真实人类生理流形内且 64 根面部骨骼自动精准跟随；<br/>
+        • <b>精雕模式（Precision Wendland C² RBF）</b>：想雕出超出真实人类 PCA 空间的夸张尖耳、鹰钩鼻或二次元下巴时开启；Wendland 核在半径 <i>R<sub>k</sub></i> 之外严格降为 0（C² 二阶连续光滑、无全局涟漪），通过带主元 LU 分解精确插值每个锚点位移；<br/>
+        • <b>解剖保护 Taubin 表面光顺（Surface Fairing）</b>：提供防缩水 Taubin 平滑刷，同时自动屏蔽眼球、唇缝、眼睑缘与颈部接缝顶点，平滑皮肤噪点而不糊掉五官锐度。
+      </div>
+    </div>
+    <ul>
+      <li><strong>9 套表情预设、三向脸部混血盘与 2D 视线追踪</strong>：内置 9 套专业 FACS 表情预设（<code>Neutral / Smile / Grin / Surprised / Angry / Sad / Fear / Disgust / Blink</code>）、3-Way Face Blend Pad 圆形混血盘，以及 <strong>2D Gaze Pad 视线控制盘 + 实时 Eye Motion 模式（<code>Off / Idle 自然扫视眨眼 / Follow Cursor 眼神跟随鼠标</code>）</strong>——眼球转动时同步驱动眼睑微跟、微眯眼（squint）与颧骨微抬，并带自然非对称眨眼曲线与微扫视（saccade），让静态人头瞬间“活”起来。</li>
+    </ul>
+  </section>
+
+  <!-- ==================== CH 6 ==================== -->
+  <section class="chapter" id="ch6">
+    <h2>6. 任意输入 Mesh Conform 配准与跨 Rig 动画驱动</h2>
+
+    <h3 id="verify-math">6.0 配准目标函数与毫米级误差度量定义</h3>
+    <div class="intuition">
+      <strong>💡 怎么用同一把尺子衡量模型“拟合得准不准”？</strong>
+      当外部扫描网格（例如某位演员的 3D 扫描模型，顶点数和拓扑都完全不同）输入系统时，外层 ICP 不断为每个模板顶点找目标表面最近点 <b>t</b><sub><i>j</i></sub>（同时剔除法线朝向相反的误匹配），内层用梯度下降联合优化角色参数 <b>θ</b>，并在目标函数里同时平衡“贴合距离”与“防止接缝撕裂、防止过拟合炸裂”四项正则约束：
+    </div>
+    <div class="eq-box">
+      <div class="eq-title">参数空间 ICP 复合损失 &amp; 坐标/空间毫米级 RMSE 换算关系</div>
+      <div class="eq">
+        <i>L</i>(<b>θ</b>) = (1 / 3<i>V</i>) ∑<sub><i>j</i></sub> <i>w<sub>j</sub></i><sup>2</sup> ‖<b>v</b><sub><i>j</i></sub>(<b>θ</b>) − <b>t</b><sub><i>j</i></sub>‖<sub>2</sub><sup>2</sup>
+        + <i>λ<sub>s</sub> L</i><sub>seam</sub> + <i>λ<sub>p</sub> L</i><sub>PCA</sub> + <i>λ<sub>t</sub> L</i><sub>transform</sub> + <i>λ<sub>l</sub> L</i><sub>landmark</sub><br/>
+        RMSE<sub><i>xyz</i></sub> = 10<sup>3</sup> √( (1 / 3<i>V</i>) ∑<sub><i>j</i></sub> ‖<b>v̂</b><sub><i>j</i></sub> − <b>v</b><sub><i>j</i></sub>‖<sub>2</sub><sup>2</sup> ) = RMSE<sub>point</sub> / √3 &nbsp;&nbsp;(单位：mm)
+      </div>
+      <div class="eq-note">
+        <b>各项含义</b>：<i>L</i><sub>seam</sub> 惩罚相邻 Patch 重叠边界处的裂纹；<i>L</i><sub>PCA</sub>（马氏先验）把 PCA 系数拉向真实人类分布区间防止极端变形；<i>L</i><sub>transform</sub> 防止局部 Gizmo 过度旋转缩放；<i>L</i><sub>landmark</sub> 把眼角/鼻尖/嘴角等稀疏特征点钉死在准确解剖位。注意 <code>RMSE_xyz</code>（单坐标轴均方根）与 <code>RMSE_point</code>（三维空间欧氏距离均方根）相差精确常数因子 √3 ≈ 1.732，本文实测指标统一标明口径。
+      </div>
+    </div>
+
+    <h3 id="ch6-conf">6.1 粗到细三阶段 Conform 配准管线</h3>
+    <div class="diagram-card">
+      <svg viewBox="0 0 920 130" xmlns="http://www.w3.org/2000/svg">
+        <rect x="10" y="20" width="205" height="90" rx="8" fill="#eaf1ff" stroke="#1d5fd6"/>
+        <text x="112" y="45" text-anchor="middle" font-size="11.5" font-weight="700" fill="#163a82">Stage 1: 粗相似对齐</text>
+        <text x="112" y="65" text-anchor="middle" font-size="10" fill="#4b5563">特征点 Procrustes / BBox</text>
+        <text x="112" y="81" text-anchor="middle" font-size="10" fill="#4b5563">估计均匀缩放 s 与平移 t</text>
+        <text x="112" y="98" text-anchor="middle" font-size="9.5" fill="#1d5fd6">支持任意不同顶点数输入</text>
+
+        <line x1="215" y1="65" x2="250" y2="65" stroke="#4f7fe8" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="253" y="20" width="295" height="90" rx="8" fill="#fff8eb" stroke="#d97706"/>
+        <text x="400" y="45" text-anchor="middle" font-size="11.5" font-weight="700" fill="#9a4b00">Stage 2: 可微参数空间 ICP 求解</text>
+        <text x="400" y="65" text-anchor="middle" font-size="10" fill="#4b5563">cKDTree 最近点 + 法线夹角过滤 (dot ≥ 0.1)</text>
+        <text x="400" y="81" text-anchor="middle" font-size="10" fill="#4b5563">联合优化 Global/Regional PCA (或 16 Patch 仿射+PCA)</text>
+        <text x="400" y="98" text-anchor="middle" font-size="9.5" fill="#9a4b00">Loss = ICP + Landmark + 马氏先验 + Patch平滑</text>
+
+        <line x1="548" y1="65" x2="583" y2="65" stroke="#4f7fe8" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="586" y="20" width="322" height="90" rx="8" fill="#eefcf3" stroke="#15803d"/>
+        <text x="747" y="45" text-anchor="middle" font-size="11.5" font-weight="700" fill="#14532d">Stage 3: 膜能量正则精修 &amp; 颈缝松弛</text>
+        <text x="747" y="65" text-anchor="middle" font-size="10" fill="#4b5563">优化逐顶点非参数残差 ΔV（lr = 0.8~1.5 mm）</text>
+        <text x="747" y="81" text-anchor="middle" font-size="10" fill="#4b5563">ℒ = ‖V+ΔV−V_match‖² + λ_lap ∑_(u,v)∈E ‖ΔV_u−ΔV_v‖²</text>
+        <text x="747" y="98" text-anchor="middle" font-size="9.5" fill="#14532d">输出完整 State → 一键重生成专属可驱动 Rig</text>
+      </svg>
+      <div class="diagram-cap">图 6-1：BodyConformer / FaceConformer 粗到细三阶段配准流程（支持 <code>pose_rigid_* + pose_driver_*</code> 联合求解与非标准自定义姿态静息基准保留）</div>
+    </div>
+    <div class="callout">
+      <strong>保留自定义姿态（Posed-Neutral Preservation，不强制 Unpose）</strong>：针对任意非标准姿态的外部自定义人体网格（例如宽 A-Pose、站姿微倾），<code>BodyConformer</code> 在阶段 2 联合优化 <code>global + local_joint + local_shape + pose_rigid_*(6 DOF) + pose_driver_*</code>，防止姿态偏差污染体型 PCA；阶段 3 的非参数细节残差经 <code>InverseLBS</code> 逆蒙皮存回绑定空间；Conform 结束后<strong>默认 <code>keep_conformed_pose=True</code>（<code>pose_blend=0.0</code>）</strong>，直接以该自定义新姿态为静息基准赋予完整捏体与测量反解能力，并在 <code>build_character_rig()</code> 导出 Rig 时执行对齐 UE 5.9 的 <code>ShiftRBFTargetsToPosedNeutral</code>（<b>q</b><sub>target</sub>′ = <b>q</b><sub>custom</sub><sup>*</sup> ⊗ <b>q</b><sub>target</sub>），保证新姿态下的后续动画与 RBF 零偏移。
+    </div>
+
+    <h3 id="ch6-anim">6.2 表情动画驱动与跨 Rig 控制曲线逆向求解</h3>
+    <ul>
+      <li><strong>模式 1（标准曲线直接驱动 — <code>CurvePlayer</code>）</strong>：任何符合 ARKit 52 / FACS / 自定义命名的 JSON 曲线剪辑（含别名映射表），经 GPU 批量前向计算一次性输出整段序列的顶点、64 骨变换矩阵与 6 条动态皱纹权重。</li>
+      <li><strong>模式 2（可微逆向曲线求解 — <code>RigLogicFitter</code>）</strong>：给定任意外部动捕网格序列或 3D 面部特征点轨迹 <b>T</b><sub>1..<i>T</i></sub>，通过可微 <code>OpenRigLogic</code> 反向优化本自定义 Rig 的控制曲线 <b>g</b><sub>1..<i>T</i></sub>：
+        <div class="eq-box">
+          <div class="eq-title">时序平滑稀疏逆向曲线优化（杜绝视频帧间抖动）</div>
+          <div class="eq">
+            min<sub><b>g</b><sub>min</sub> ≤ <b>g</b> ≤ <b>g</b><sub>max</sub></sub> &nbsp;
+            MSE(Rig(<span class="mat">g</span>) − <span class="mat">T</span>)
+            + <i>λ</i><sub>1</sub> ‖<span class="mat">g</span>‖<sub>1</sub> / <i>d</i>
+            + <i>λ<sub>t</sub></i> MSE(Δ<sup>2</sup><span class="mat">g</span>), &nbsp;&nbsp;&nbsp;
+            Δ<sup>2</sup><span class="mat">g</span><sub><i>t</i></sub> = <span class="mat">g</span><sub><i>t</i>+1</sub> − 2<span class="mat">g</span><sub><i>t</i></sub> + <span class="mat">g</span><sub><i>t</i>−1</sub>
+          </div>
+          <div class="eq-note">
+            <b>三项设计的直觉</b>：（1）第 1 项让表情顶点贴合动捕目标 <b>T</b>；（2）第 2 项 L1 稀疏惩罚让不相关的表情曲线保持为 0（比如说话时别乱触发皱眉）；（3）第 3 项二阶差分 Δ<sup>2</sup><b>g</b><sub><i>t</i></sub> 衡量曲线加速度，惩罚它能有效抹平单帧噪点导致的<strong>表情抖动闪烁</strong>。
+          </div>
+        </div>
+      </li>
+      <li><strong>模式 3（实时跨 Rig 曲线重定向 — <code>CurveRetargeter</code>）</strong>：用模式 2 配对外部源曲线（如 MetaHuman / Audio2Face 曲线）与本自定义 Rig 曲线，训练 2 层 SiLU MLP，实现 <code>&lt; 0.5 ms</code> 实时曲线转译。</li>
+    </ul>
+  </section>
+
+  <!-- ==================== CH 7 ==================== -->
+  <section class="chapter" id="ch7">
+    <h2>7. 本机 RTX 3060 实测报告与私有数据库迁移指南</h2>
+
+    <div class="grid-2">
+      <div class="mini-card">
+        <div class="metric-lbl">BodyModel v4.0（Meta MHR v1.2.2 · 18,439v · 181 骨 · 108 根 bd_* · 27 分区）</div>
+        <div class="metric-val">贴表 0.00 mm / 骨架 0.60 mm / 体表 3.72 mm</div>
+        <p style="font-size:12.5px;margin-top:6px;">
+          48 维白化全局编码 → 210 维 Raw（44 局部骨骼 + 166 局部软组织）· 52 根表面 <code>bd_*</code> 严格 <code>0.000000 mm</code> 贴表 + 56 根依赖骨 · 54 模自适应蒙皮 + 8 模 RBF（动作坐标 RMSE <code>20.68 → 10.14 mm</code>）· 集成 Humanoit Auto-Pin / Stable Fat / 比例与胸臀精雕 / AIST 测绘 / 3-Way Blend。
+        </p>
+      </div>
+      <div class="mini-card">
+        <div class="metric-lbl">FacePackage v4.0（48 真实人头 · 4,538v · 64 骨 · 52 ARKit + 36 3D Markers）</div>
+        <div class="metric-val">0.001 mm 编译 / 128 维五官 / 15/15 门禁通过</div>
+        <p style="font-size:12.5px;margin-top:6px;">
+          11 维语义 · 16 重叠解剖 Patch 128 维 PCA · 52 ARKit + 4 PSD 逆向编译 <b>0.001 mm</b> · 56 表情 GeneCode 标定 · 27 维面蒙皮 SparsePCA · 牙齿子系统、球面闭眼贴合、36 关键点 3D 拖拽 + Wendland C² RBF + 2D Gaze 视线追踪。
+        </p>
+      </div>
+    </div>
+
+    <h3>7.1 性能优化架构（60 FPS 二进制零拷贝交互）</h3>
+    <p>为彻底消除高面数（18,439 顶点 × 181 骨）实时交互卡顿，<code>studio_app</code> 实现了三层优化：</p>
+    <ol>
+      <li><strong>零拷贝二进制 Float32 流协议</strong>：服务端直接输出 <code>[meta_len, nV, nJ] + meta_json + float32_bytes</code>，取代 800 KB 文本 JSON 序列化/反序列化，单帧网络负载压缩 5 倍、解析耗时降至 &lt; 0.5 ms；</li>
+      <li><strong>前端 Single-In-Flight 请求合并队列 + 预分配 3D 骨骼缓冲</strong>：滑块拖动时永不堆积 HTTP 队列，始终只发最新一帧；181 根骨骼采用零 GC 预分配 3D 八面体棱锥（核心骨青色 + <code>bd_*</code> 琥珀色父→子连线），实时 60 FPS 渲染；</li>
+      <li><strong>后端分层快速求值路径</strong>：交互雕塑时直接走预合并的 BLAS 矩阵乘与缓存蒙皮矩阵（单次求值 &lt; 3 ms），仅在切换姿态、查看热力图或点击导出 Rig 时运行完整 <code>FixJointOrients</code> 与 <code>GeneCode</code> 重建。</li>
+    </ol>
+
+    <h3>7.2 替换为你的私有数据库操作清单</h3>
+    <pre><code># 1. 按第 2 章规范构建你的私有目录 (my_private_body/ 与 my_private_face/)
+#    包含 archetype/ + manifest.json + meshes/ (+ 可选 joints/ skin/ poses/ expr/)
+
+# 2. 运行训练前机检与全链路训练（自动保存 BodyModel &amp; FacePackage）
+python scripts/run_full_pipeline.py \
+  --body-source custom --custom-body-dir /path/to/my_private_body \
+  --face-source custom --custom-face-dir /path/to/my_private_face \
+  --out-dir outputs/my_private_run
+
+# 3. 启动独立 60 FPS Web 3D 捏人、Conform 与 Rig 导出工作台
+python -m openhuman.studio_app.server \
+  --body-model outputs/my_private_run/models/body_model \
+  --face-model outputs/my_private_run/models/face_package \
+  --creature-model outputs/industrial_v2/models/creature_cyclops \
+  --port 8080</code></pre>
+  </section>
+
+  <!-- ==================== CH 8 ==================== -->
+  <section class="chapter" id="ch8">
+    <h2>8. 双轨统一架构：人形（Humanoid）与非人形（Non-Humanoid / Creature）扩展</h2>
+    <p>
+      Epic MetaHuman 与 RigLogic DNA 的核心限制之一，是将双足对称拓扑、双眼双耳与 52/256 条人类 FACS 曲线写死在管线内，难以覆盖动物、奇幻怪兽或非对称角色（例如<strong>只有 1 只中央巨眼、1 只单侧尖耳、1 只单侧弯角、多肢体或獠牙</strong>的角色）。OpenHumanStudio v3.5 采用<strong>“已有母模 Rig 之上的双轨统一引擎”</strong>设计：核心不依赖纯 AI 从零盲猜骨架，而是在美术/TA 已建好的母模 Rig（单只母模或同族多变体库）上，让<strong>人形轨道（Humanoid）</strong>与<strong>非人形轨道（Creature）</strong>共用同一套可微内核。
+    </p>
+
+    <h3 id="ch8-arch">8.1 双轨共享内核与架构边界</h3>
+    <div class="diagram-card">
+      <svg viewBox="0 0 960 270" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="14" width="445" height="96" rx="10" fill="#eaf1ff" stroke="#1d5fd6" stroke-width="1.6"/>
+        <text x="234" y="38" text-anchor="middle" font-size="13" font-weight="700" fill="#163a82">轨道 A：人形 Humanoid（character_type = "humanoid"）</text>
+        <text x="234" y="60" text-anchor="middle" font-size="11" fill="#334155">symmetry_mode = "bilateral" · 19 Body Regions · 16 Face Patches · 11 Teeth Controls</text>
+        <text x="234" y="80" text-anchor="middle" font-size="10.5" fill="#1d5fd6">MetaHuman 1:1 层次化 PCA（骨骼+软组织）· 52 ARKit FACS + PSD · 双眼对称球面闭眼</text>
+        <text x="234" y="98" text-anchor="middle" font-size="10" fill="#475569">典型数据：Meta MHR v1.2.2 / MakeHuman / 私有写实或二次元人型库</text>
+
+        <rect x="503" y="14" width="445" height="96" rx="10" fill="#eefcf3" stroke="#0f766e" stroke-width="1.6"/>
+        <text x="725" y="38" text-anchor="middle" font-size="13" font-weight="700" fill="#115e59">轨道 B：非人形 Creature（character_type = "creature"）</text>
+        <text x="725" y="60" text-anchor="middle" font-size="11" fill="#334155">symmetry_mode = "asymmetric" / "radial" · 任意数量 OrganSpec（1眼/1耳/1角/触手）</text>
+        <text x="725" y="80" text-anchor="middle" font-size="10.5" fill="#0f766e">支持单母模 N=1（骨链比例 + Gizmo）与多变体 N≥2（Patch PCA）· 定制生物曲线表</text>
+        <text x="725" y="98" text-anchor="middle" font-size="10" fill="#475569">典型数据：美术单只怪兽母模 Rig、四足动物母模、同物种变体库</text>
+
+        <line x1="234" y1="110" x2="234" y2="144" stroke="#4f7fe8" stroke-width="2" marker-end="url(#arr)"/>
+        <line x1="725" y1="110" x2="725" y2="144" stroke="#0f766e" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="12" y="148" width="936" height="108" rx="11" fill="#fff8eb" stroke="#d97706" stroke-width="1.8"/>
+        <text x="480" y="172" text-anchor="middle" font-size="13.5" font-weight="700" fill="#9a4b00">100% 共享的拓扑无关可微核心（OpenHumanStudio Unified Core）</text>
+        <rect x="28" y="186" width="168" height="54" rx="6" fill="#fff" stroke="#f59e0b"/>
+        <text x="112" y="207" text-anchor="middle" font-size="11" font-weight="700" fill="#1c2433">ArchetypeSpec + OrganSpec</text>
+        <text x="112" y="226" text-anchor="middle" font-size="9.5" fill="#475569">声明器官、锁定骨、比例骨链</text>
+
+        <rect x="212" y="186" width="170" height="54" rx="6" fill="#fff" stroke="#f59e0b"/>
+        <text x="297" y="207" text-anchor="middle" font-size="11" font-weight="700" fill="#1c2433">PatchBlendModel + 骨链比例</text>
+        <text x="297" y="226" text-anchor="middle" font-size="9.5" fill="#475569">零漏出局部形变 + 刚体眼眶贴合</text>
+
+        <rect x="398" y="186" width="172" height="54" rx="6" fill="#fff" stroke="#f59e0b"/>
+        <text x="484" y="207" text-anchor="middle" font-size="11" font-weight="700" fill="#1c2433">ReverseRigCompiler</text>
+        <text x="484" y="226" text-anchor="middle" font-size="9.5" fill="#475569">器官纯旋转/角度上限 + 残差BS/PSD</text>
+
+        <rect x="586" y="186" width="168" height="54" rx="6" fill="#fff" stroke="#f59e0b"/>
+        <text x="670" y="207" text-anchor="middle" font-size="11" font-weight="700" fill="#1c2433">OpenRigLogic + GeneCode</text>
+        <text x="670" y="226" text-anchor="middle" font-size="9.5" fill="#475569">重生成专属 BindPose 与可驱动 Rig</text>
+
+        <rect x="770" y="186" width="162" height="54" rx="6" fill="#fff" stroke="#f59e0b"/>
+        <text x="851" y="207" text-anchor="middle" font-size="11" font-weight="700" fill="#1c2433">CurveRetargeter</text>
+        <text x="851" y="226" text-anchor="middle" font-size="9.5" fill="#475569">人类 ARKit 52 实时跨物种驱动</text>
+      </svg>
+      <div class="diagram-cap">图 8-1：OpenHumanStudio v3.5 人形 / 非人形双轨统一架构（完全复用同一套可微内核与 OpenRigLogic 运行时）</div>
+    </div>
+
+    <h3 id="ch8-organ">8.2 <code>OrganSpec</code>：彻底解除双侧/人形硬编码的器官声明规范</h3>
+    <p>为避免内核中出现任何 <code>eye.L / eye.R</code>、<code>jaw</code> 或人类根骨名硬编码，<code>ArchetypeSpec</code> 新增了数据驱动的 <code>organs: List[OrganSpec]</code>、<code>locked_expression_joints</code> 与 <code>base_region_names</code> 字段：</p>
+    <table>
+      <thead><tr><th>字段</th><th>类型 / 取值</th><th>内核自动生效的几何与动力学约束</th></tr></thead>
+      <tbody>
+        <tr><td><code>kind</code></td><td><code>eyeball / ear / jaw / horn / fang / tail / limb / tentacle</code></td><td>决定眼眶刚体贴合、球面防穿插检出以及视口解剖着色规则</td></tr>
+        <tr><td><code>joint_names</code> / <code>surrounding_joint_names</code></td><td>骨骼名列表（支持任意数量：1 眼、3 眼、单耳双节骨链）</td><td>自动建立 <code>surface_joint_coupling</code>（眼睑枢轴锁定于对应眼球球心）与球面防穿插 ‖<b>v</b> − <b>c</b><sub>eye</sub>‖ ≥ <i>r</i><sub>eye</sub> + 1.4 mm</td></tr>
+        <tr><td><code>pure_rotation</code> / <code>max_rot_rad</code></td><td><code>bool</code> / 弧度上限</td><td>在 <code>ReverseRigCompiler</code> 中强制刚体球窝关节（如独眼 <code>eye_center</code>）平移上限 Δ<b>t</b><sub>max</sub> = 0，并为大张口下颌/长耳/触手提供定制旋转范围</td></tr>
+        <tr><td><code>contact_clamped_controls</code></td><td>闭合接触曲线名列表（如 <code>CTRL_eye0_blink</code>）</td><td>防止表情增益放大超过 1.0× 造成眼皮穿透眼球或面颊</td></tr>
+        <tr><td><code>symmetry_mode</code></td><td><code>"bilateral" | "asymmetric" | "radial"</code></td><td>非对称角色自动关闭强制左右镜像，单耳/单角独立雕塑互不串扰</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="ch8-n1">8.3 单母模（N=1）与多变体（N≥2）统一雕塑与骨链比例重绑定方程</h3>
+    <p>工业生产中，非人形怪兽往往<strong>只有美术绑定好的 1 只母模 Rig（N = 1）</strong>，并没有 50 只同拓扑扫描样本。为此，<code>PatchBlendModel</code> 在阶段 1（局部 Patch 相似变换 + 可选 PCA）之后串接了基于 <code>SkeletonProportionSpec</code> 的<strong>骨链比例 LBS 传播层</strong>：</p>
+    <div class="eq-box">
+      <div class="eq-title">单母模 / 多变体统一骨链比例重绑定方程</div>
+      <div class="eq">
+        <span class="mat">t</span><span class="sub">j</span><sup>0</sup> = <span class="mat">J</span><span class="sub">j</span><sup>0</sup> − <span class="mat">J</span><span class="sub">p(j)</span><sup>0</sup>, &nbsp;&nbsp;&nbsp;
+        <i>t′<sub>ja</sub></i> = <i>α<sub>g</sub> t<sub>ja</sub></i><sup>0</sup> &nbsp;(当 <i>j</i> ∈ <i>G<sub>g</sub></i> 且轴 <i>a</i> ∈ <i>A<sub>g</sub></i>，否则不变)<br/>
+        <span class="mat">T</span>′ = FK(<span class="mat">t</span>′, 0), &nbsp;&nbsp;&nbsp;
+        <span class="mat">V</span>′ = LBS(<span class="mat">V</span><sup>0</sup>, <span class="mat">W</span>, <span class="mat">T</span>′, FK(<span class="mat">t</span><sup>0</sup>, 0)), &nbsp;&nbsp;&nbsp;
+        <span class="mat">J</span><span class="sub">j</span>′ = <span class="mat">T</span>′<sub><i>j</i>,1:3,4</sub>
+      </div>
+      <div class="eq-note">
+        <b>通俗理解</b>：即便只有 1 只怪兽母模（此时 PCA 维数 <i>k<sub>r</sub></i> = 0），只需把想拉长/缩窄的骨链组 <i>G<sub>g</sub></i>（如单侧尖耳、单侧弯角、下颌、尾巴）沿指定轴向 <i>A<sub>g</sub></i> 乘以比例因子 <i>α<sub>g</sub></i>，再从旧骨架 FK(<b>t</b><sup>0</sup>) 用 LBS 重蒙皮到新骨架 <b>T</b>′，就能立刻捏出不同尺寸与比例的怪兽变体，并且骨架与皮肤 100% 严丝合缝！
+      </div>
+    </div>
+
+    <table>
+      <thead><tr><th>数据规模</th><th>可用雕塑能力</th><th>Rig 重生成与动画机制</th></tr></thead>
+      <tbody>
+        <tr><td><strong>单母模 Rig（N = 1）</strong></td><td>骨链比例（单耳/单角/下颌/吻部/颈部）+ 分区 Gizmo（缩放/平移/旋转）+ 非参数 Conform</td><td>骨架静息位重算 + 刚体器官球面贴合 + <code>ReverseRigCompiler</code> 定制 <code>OpenRigLogic</code> + 梯度域形变迁移</td></tr>
+        <tr><td><strong>同族多变体库（N ≥ 2）</strong></td><td>上述全部能力 + 分区局部 Patch PCA + 物种语义表型投影 + 自适应蒙皮 PCA</td><td>上述全部能力 + <code>GeneCodeCalibrator</code> 跨身份岭回归自动标定全部定制表情矩阵</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="ch8-demo">8.4 独眼单耳独角怪兽（<code>Cyclops_OneEar_Horned_Creature</code>）实测与跨物种驱动</h3>
+    <div class="grid-2">
+      <div class="mini-card">
+        <div class="metric-lbl">非对称怪兽母模（3,044v · 20 骨 · 5 OrganSpec · 8 Patches）</div>
+        <div class="metric-val">0.001 mm 编译 / 1.75 mm 重建</div>
+        <p style="font-size:12.5px;margin-top:6px;">
+          1 只中央巨眼（纯旋转 0 平移 + 球面眼皮闭眼）· 1 只右侧双节尖耳 · 1 只左侧双节弯角 · 2 枚下颌獠牙 · 16 条定制生物曲线 + 2 组 PSD（<code>jaw_roar__snarl</code>, <code>brow_angry__eye0_blink</code>）· 单母模 N=1 与 20 变体双模式均通过 pytest 端到端门禁。
+        </p>
+      </div>
+      <div class="mini-card">
+        <div class="metric-lbl">跨物种 CurveRetargeter（Human ARKit 52 → Cyclops 16）</div>
+        <div class="metric-val">&lt; 0.5 ms 实时转译</div>
+        <p style="font-size:12.5px;margin-top:6px;">
+          直接输入标准人类 ARKit 面捕曲线即可驱动独眼单耳怪兽：双目眨眼均值 → <code>CTRL_eye0_blink</code>，张嘴+皱鼻 → <code>CTRL_jaw_roar + CTRL_snarl</code>，挑眉惊讶 → <code>CTRL_ear0_perk + CTRL_eye0_wide</code>，并在 Studio v3.5 <code>👾 非人形 Creature</code> 页签 60 FPS 实时交互。
+        </p>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

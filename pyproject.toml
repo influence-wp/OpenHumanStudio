@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openhuman"
+version = "0.1.0"
+description = "Topology- & skeleton-agnostic parametric body/face training, conforming, sculpting, rig-regeneration and OpenRigLogic animation framework (MetaHuman-inspired, UE-free)."
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.1",
+    "numpy>=1.24",
+    "scipy>=1.11",
+    "trimesh>=4.0",
+    "pyyaml>=6.0",
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+    "psutil>=5.9",
+    "pydantic>=2.5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+datasets = ["anny"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["openhuman*"]

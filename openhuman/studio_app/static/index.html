@@ -1,0 +1,2557 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>OpenHumanStudio v4.0 — Humanoit-Aligned Body, Face &amp; RigLogic Studio</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0c0f16; --panel: #131823; --card: #19202e; --border: #253047;
+      --text: #e2e8f4; --muted: #8b9bb8; --accent: #38bdf8; --accent2: #2563eb;
+      --green: #10b981; --amber: #f59e0b; --danger: #ef4444;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; user-select: none;
+    }
+    /* ---- Left Tool Panel ---- */
+    #sidebar {
+      width: 342px; min-width: 320px; background: var(--panel); border-right: 1px solid var(--border);
+      padding: 10px 11px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+    }
+    /* ---- Center Viewport ---- */
+    #viewport { flex: 1; position: relative; background: radial-gradient(circle at 50% 38%, #1d2538 0%, #0a0d14 78%); overflow: hidden; }
+    /* ---- Right Properties & Presets Inspector ---- */
+    #inspector {
+      width: 272px; min-width: 256px; background: var(--panel); border-left: 1px solid var(--border);
+      padding: 10px 11px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+    }
+    #inspector.collapsed { display: none; }
+
+    .brand { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .brand h1 { font-size: 14px; font-weight: 700; color: #7dd3fc; letter-spacing: 0.2px; }
+    .brand-acts { display: flex; gap: 4px; align-items: center; }
+    .mini-btn {
+      font-size: 10.5px; color: #c7d6f0; background: #1d2638; border: 1px solid #2e3d59;
+      padding: 3px 7px; border-radius: 5px; cursor: pointer; text-decoration: none;
+    }
+    .mini-btn:hover { background: #26334c; border-color: #60a5fa; color: #fff; }
+    .sub { font-size: 10.5px; color: var(--muted); line-height: 1.35; }
+
+    .tabs { display: flex; gap: 4px; }
+    .tab {
+      flex: 1; padding: 6px 4px; text-align: center; background: #1a2130; border: 1px solid var(--border);
+      border-radius: 7px; cursor: pointer; font-size: 11.5px; font-weight: 600; color: #9db0cc; transition: 0.12s;
+    }
+    .tab.active { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; border-color: #60a5fa; }
+
+    .subtabs { display: flex; gap: 3px; background: #0f131d; padding: 3px; border-radius: 7px; border: 1px solid #222c40; }
+    .subtab {
+      flex: 1; padding: 5px 3px; text-align: center; border-radius: 5px; cursor: pointer;
+      font-size: 10.5px; font-weight: 600; color: #8c9db8; border: none; background: transparent;
+    }
+    .subtab.active { background: #233352; color: #7dd3fc; }
+    .subtab.anim-active { background: #3b2416; color: #fbbf24; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 9px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .card.anim-card { border-color: #4f3422; background: #1c1714; }
+    .card h2 {
+      font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.45px; color: #9ec5ff;
+      display: flex; justify-content: space-between; align-items: center; gap: 4px;
+    }
+    .card.anim-card h2 { color: #fbbf24; }
+    .hint {
+      font-size: 10px; color: #96a8c6; background: #111622; border-left: 2.5px solid #38bdf8;
+      padding: 5px 7px; border-radius: 4px; line-height: 1.4;
+    }
+    .hint.warn { border-left-color: #f59e0b; color: #d8c29d; }
+
+    .seg-row { display: flex; gap: 3px; }
+    .seg-btn {
+      flex: 1; padding: 4px 5px; font-size: 10.5px; border-radius: 5px; cursor: pointer;
+      background: #141a27; border: 1px solid #2b3852; color: #9ab0cc; font-weight: 600;
+    }
+    .seg-btn.active { background: #1d4ed8; color: #fff; border-color: #60a5fa; }
+    .seg-btn.green.active { background: #047857; border-color: #34d399; }
+    .seg-btn.amber.active { background: #b45309; border-color: #fbbf24; }
+
+    .cat-pills { display: flex; flex-wrap: wrap; gap: 3px; }
+    .cat-pill {
+      padding: 3px 7px; font-size: 10px; font-weight: 600; border-radius: 5px; cursor: pointer;
+      background: #141a27; border: 1px solid #28344b; color: #96a9c6;
+    }
+    .cat-pill.active { background: #1d4ed8; color: #fff; border-color: #60a5fa; }
+
+    .slider-row { display: flex; align-items: center; gap: 5px; margin-bottom: 3px; font-size: 11px; }
+    .slider-row span:first-child {
+      width: 96px; color: #c7d3e6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+    }
+    .slider-row span:first-child:hover { color: #7dd3fc; }
+    .slider-row input[type=range] { flex: 1; accent-color: #38bdf8; cursor: pointer; height: 14px; }
+    .slider-val {
+      width: 44px; text-align: right; color: #7dd3fc; font-variant-numeric: tabular-nums;
+      font-size: 10.5px; cursor: pointer; padding: 1px 3px; border-radius: 3px;
+    }
+    .slider-val:hover { background: #24324c; color: #fff; }
+    .inline-num {
+      width: 52px; background: #0d121d; border: 1px solid #60a5fa; color: #fff;
+      font-size: 10.5px; text-align: right; padding: 1px 3px; border-radius: 4px; font-variant-numeric: tabular-nums;
+    }
+
+    select, input[type=number] {
+      width: 100%; background: #111622; color: #e2e8f4; border: 1px solid #2d3952;
+      border-radius: 5px; padding: 4px 6px; font-size: 11px;
+    }
+    .btn-row { display: flex; gap: 4px; flex-wrap: wrap; }
+    .btn {
+      flex: 1; min-width: 72px; padding: 5.5px 7px; border: none; border-radius: 6px; cursor: pointer;
+      font-size: 11px; font-weight: 600; color: #fff; background: #2563eb; transition: 0.12s;
+    }
+    .btn:hover { filter: brightness(1.12); }
+    .btn-sec { background: #243046; color: #d8e4f8; border: 1px solid #334566; }
+    .btn-green { background: #059669; }
+    .btn-amber { background: #b45309; }
+    .btn-danger { background: #991b1b; }
+
+    .chk-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #cbd5e1; }
+    .scroll-box { max-height: 220px; overflow-y: auto; padding-right: 3px; }
+    .scroll-box.tall { max-height: 310px; }
+
+    /* ---- Body Measurement Rows (Humanoit Auto-Pin + Dual Readout + Click-to-Type) ---- */
+    .meas-row {
+      display: flex; align-items: center; gap: 4px; padding: 3px 4px; margin-bottom: 2px;
+      border-radius: 5px; border: 1px solid transparent; transition: 0.1s; font-size: 11px;
+    }
+    .meas-row:hover, .meas-row.active { background: #1d283d; border-color: #3b82f6; }
+    .meas-row.pinned { background: #112922; border-color: #10b981; }
+    .meas-row.pinned.active { background: #15352c; border-color: #fbbf24; }
+    .meas-pin {
+      width: 20px; height: 20px; padding: 0; border-radius: 4px; border: 1px solid #2d3c56;
+      background: #121826; color: #64748b; cursor: pointer; font-size: 10px; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .meas-pin:hover { border-color: #38bdf8; color: #fff; }
+    .meas-pin.pinned { background: #047857; border-color: #34d399; color: #fff; }
+    .meas-lbl {
+      width: 92px; color: #d2def2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font-size: 10.5px; cursor: pointer; flex-shrink: 0;
+    }
+    .meas-lbl:hover { color: #7dd3fc; }
+    .meas-kind { font-size: 9px; color: #6c80a3; margin-right: 2px; }
+    .meas-row input[type=range] { flex: 1; accent-color: #38bdf8; cursor: pointer; min-width: 65px; height: 14px; }
+    .meas-row.pinned input[type=range] { accent-color: #10b981; }
+    .meas-row.active input[type=range] { accent-color: #fbbf24; }
+    .meas-val {
+      width: 50px; text-align: right; color: #7dd3fc; font-variant-numeric: tabular-nums;
+      font-size: 10.5px; font-weight: 600; flex-shrink: 0; cursor: pointer; padding: 1px 2px; border-radius: 3px;
+    }
+    .meas-val:hover { background: #263652; color: #fff; }
+    .meas-row.pinned .meas-val { color: #34d399; }
+    .meas-row.active .meas-val { color: #fbbf24; }
+
+    /* ---- Viewport HUD & Toolbars ---- */
+    #hud {
+      position: absolute; top: 10px; left: 10px; background: rgba(13, 18, 28, 0.86);
+      padding: 6px 10px; border-radius: 7px; border: 1px solid #26344d; font-size: 10.5px;
+      pointer-events: none; line-height: 1.45; backdrop-filter: blur(5px); z-index: 12;
+    }
+    #toolbar {
+      position: absolute; top: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 4px;
+      align-items: center; max-width: calc(100% - 290px); justify-content: flex-end; z-index: 12;
+    }
+    #cam-bar {
+      position: absolute; bottom: 12px; right: 12px; display: flex; gap: 4px; z-index: 12;
+    }
+    .chip {
+      background: rgba(17, 23, 35, 0.88); border: 1px solid #2c3a54; padding: 4px 8px;
+      border-radius: 6px; font-size: 10.5px; cursor: pointer; color: #cbd5e1; backdrop-filter: blur(5px);
+    }
+    .chip:hover { border-color: #60a5fa; color: #fff; }
+    .chip.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    .chip.amber.active { background: #b45309; border-color: #fbbf24; color: #fff; }
+    .chip.mode-pill { pointer-events: none; font-weight: 700; }
+    .chip.mode-sculpt { background: rgba(6, 78, 59, 0.88); border-color: #10b981; color: #a7f3d0; }
+    .chip.mode-anim { background: rgba(124, 45, 18, 0.90); border-color: #f59e0b; color: #fde68a; }
+    .chip.perf { pointer-events: none; color: #8ad8ff; border-color: #1f456e; }
+
+    /* ---- 2D Viewport Overlays (Measurement Tags & Interactive Face Markers) ---- */
+    #meas-labels, #face-markers-layer {
+      position: absolute; inset: 0; overflow: hidden; z-index: 9; pointer-events: none;
+    }
+    .meas-tag {
+      position: absolute; transform: translate(-50%, -50%); padding: 2px 6px; border-radius: 4px;
+      font-size: 10px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums;
+      background: rgba(12, 18, 30, 0.86); border: 1px solid #38bdf8; color: #bae6fd;
+    }
+    .meas-tag.pinned { border-color: #10b981; color: #a7f3d0; background: rgba(6, 46, 36, 0.92); }
+    .meas-tag.active { border-color: #fbbf24; color: #fef08a; background: rgba(58, 36, 6, 0.94); font-size: 10.5px; z-index: 15; }
+
+    #face-markers-layer .fmarker { touch-action: none; }
+    .fmarker {
+      position: absolute; width: 11px; height: 11px; border-radius: 50%; transform: translate(-50%, -50%);
+      background: rgba(56, 189, 248, 0.88); border: 1.5px solid #e0f2fe; pointer-events: auto;
+      cursor: grab; transition: transform 0.08s; box-shadow: 0 0 6px rgba(0,0,0,0.6);
+    }
+    .fmarker:hover { transform: translate(-50%, -50%) scale(1.45); background: #fbbf24; border-color: #fff; z-index: 20; }
+    .fmarker.pinned { background: #10b981; border-color: #ecfdf5; box-shadow: 0 0 0 2px rgba(16,185,129,0.55); }
+    .fmarker.dragging { transform: translate(-50%, -50%) scale(1.55); background: #f59e0b; cursor: grabbing; z-index: 25; }
+    #marker-tooltip {
+      position: absolute; display: none; padding: 3px 7px; border-radius: 5px; font-size: 10.5px;
+      background: rgba(10, 15, 25, 0.94); border: 1px solid #fbbf24; color: #fef08a;
+      pointer-events: none; z-index: 30; white-space: nowrap;
+    }
+
+    #region-legend {
+      position: absolute; bottom: 12px; left: 12px; max-width: 520px; z-index: 11;
+      background: rgba(14, 19, 29, 0.92); border: 1px solid #29354d; border-radius: 8px;
+      padding: 7px 9px; display: none; flex-direction: column; gap: 5px; backdrop-filter: blur(6px);
+    }
+    .leg-title { font-size: 10.5px; font-weight: 700; color: #9ec5ff; display: flex; justify-content: space-between; align-items: center; }
+    .leg-pills { display: flex; flex-wrap: wrap; gap: 3px; }
+    .leg-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px;
+      font-size: 10px; color: #dbe5f5; background: #192233; border: 1px solid #2b3852; cursor: pointer;
+    }
+    .leg-pill.active { border-color: #fbbf24; color: #fff; font-weight: 700; }
+    .leg-dot { width: 8px; height: 8px; border-radius: 2px; }
+    .cbar-grad { height: 9px; border-radius: 4px; background: linear-gradient(90deg, #1b2436 0%, #2563eb 25%, #06b6d4 50%, #22c55e 70%, #eab308 86%, #ef4444 100%); }
+    .cbar-ticks { display: flex; justify-content: space-between; font-size: 9.5px; color: #9db0cc; }
+
+    /* ---- Right Inspector Widgets (Circular Blend Pad, 2D Gaze Pad, Pinned Chips, AIST Grid) ---- */
+    .pad-wrap { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .region-measure { display: block; width: 100%; margin-top: 4px; text-align: left; }
+    .circle-pad {
+      width: 172px; height: 172px; border-radius: 50%; cursor: crosshair;
+      background: radial-gradient(circle at 50% 50%, #1c273d 0%, #101624 100%);
+      border: 1px solid #324466; display: block;
+    }
+    .gaze-pad {
+      width: 172px; height: 112px; border-radius: 8px; cursor: crosshair;
+      background: radial-gradient(circle at 50% 50%, #1d2840 0%, #101522 100%);
+      border: 1px solid #324466; display: block;
+    }
+    .pin-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .pin-chip {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2.5px 6px; border-radius: 5px;
+      font-size: 10px; background: #0f2c24; border: 1px solid #10b981; color: #a7f3d0;
+    }
+    .pin-chip button {
+      background: none; border: none; color: #6ee7b7; cursor: pointer; font-size: 11px; line-height: 1; padding: 0 1px;
+    }
+    .pin-chip button:hover { color: #fff; }
+    .kv-grid { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; font-size: 10.5px; }
+    .kv-grid .k { color: #96a8c6; }
+    .kv-grid .v { color: #7dd3fc; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+    .preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .wrinkle-bar { display: flex; align-items: center; gap: 5px; font-size: 10px; margin-bottom: 2px; }
+    .wrinkle-bar .lbl { width: 96px; color: #9db0cc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wrinkle-bar .track { flex: 1; height: 5px; background: #10141e; border-radius: 3px; overflow: hidden; }
+    .wrinkle-bar .fill { height: 100%; background: linear-gradient(90deg, #3b82f6, #f59e0b); width: 0%; }
+    #status { font-size: 10.5px; color: #7dd3fc; min-height: 16px; padding-top: 2px; border-top: 1px solid #1f293c; }
+    details summary { cursor: pointer; font-size: 11px; color: #9ec5ff; font-weight: 600; }
+    #finder-banner {
+      position: absolute; top: 48px; left: 50%; transform: translateX(-50%); display: none; z-index: 20;
+      background: rgba(180, 83, 9, 0.94); border: 1px solid #fbbf24; color: #fef3c7;
+      padding: 5px 12px; border-radius: 7px; font-size: 11px; font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <!-- ==================== LEFT TOOL PANEL ==================== -->
+  <div id="sidebar">
+    <div class="brand">
+      <h1>OpenHumanStudio v4.0</h1>
+      <div class="brand-acts">
+        <button class="mini-btn" onclick="triggerUndo()" title="撤销上一步 (Ctrl+Z)">↩ 撤销</button>
+        <a class="mini-btn" href="/docs-spec" target="_blank">白皮书 ↗</a>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" id="tab-body" onclick="switchMode('body')">🧍 Body</div>
+      <div class="tab" id="tab-face" onclick="switchMode('face')">🙂 Face</div>
+      <div class="tab" id="tab-creature" onclick="switchMode('creature')" style="display:none;">👾 Creature</div>
+    </div>
+
+    <!-- ==================== BODY PANEL ==================== -->
+    <div id="panel-body" style="display:flex; flex-direction:column; gap:7px;">
+      <div class="subtabs">
+        <button class="subtab active" id="btab-params" onclick="switchBodySub('params')">📏 约束参数</button>
+        <button class="subtab" id="btab-sculpt" onclick="switchBodySub('sculpt')">📐 比例/雕塑</button>
+        <button class="subtab" id="btab-regions" onclick="switchBodySub('regions')">分区控制</button>
+        <button class="subtab" id="btab-rig" onclick="switchBodySub('rig')">🦴 姿态/导出</button>
+      </div>
+
+      <!-- Body Tab 1: Humanoit-Aligned Auto-Pin Measurement Constraints -->
+      <div id="bsub-params" style="display:flex; flex-direction:column; gap:7px;">
+        <div class="card">
+          <h2>
+            <span>测量约束 (Auto-Pin · Cholesky)</span>
+            <button class="mini-btn" onclick="pinCurrentCategory()" title="一键锁定/解锁当前分类所有测量">📌 本组锁定</button>
+          </h2>
+          <div class="hint">
+            对齐 Humanoit：拖动或点击数值输入后<strong>自动 Pin 锁定</strong>，继续调其他参数不会回漂；双击标签重置单项，按住 <code>Shift</code> 精细调节。
+          </div>
+          <div class="cat-pills" id="body-meas-cats"></div>
+          <div class="seg-row">
+            <button class="seg-btn green" id="fat-mode-stable" onclick="setFatMode('stable')" title="调 Fat 时自动锁定身高与骨架比例">Stable Fat</button>
+            <button class="seg-btn active" id="fat-mode-creator" onclick="setFatMode('creator')" title="UE Creator 默认全局 Fat">Creator Fat</button>
+          </div>
+          <div style="display:flex; gap:10px; font-size:10.5px; color:#b8c7e0;">
+            <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+              <input type="checkbox" id="chk-scale-h" checked onchange="refreshBodyRanges()" /> 随身高缩放范围
+            </label>
+            <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+              <input type="checkbox" id="chk-unlock-r" onchange="refreshBodyRanges()" /> 解锁范围 (×2.5)
+            </label>
+          </div>
+          <div id="body-meas-grid" class="scroll-box tall"></div>
+          <div class="btn-row">
+            <button class="btn btn-sec" id="btn-clear-pins" onclick="clearPinnedMeasurements()">🔓 解锁全部 (0)</button>
+            <button class="btn btn-sec" onclick="downloadBodyCSV()">📄 导出 CSV</button>
+            <button class="btn btn-danger" onclick="resetBodySculpt()">重置体型</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Body Tab 2: Post-Fit Proportions + Breasts/Glutes + AIST Survey -->
+      <div id="bsub-sculpt" style="display:none; flex-direction:column; gap:7px;">
+        <div class="card">
+          <h2>
+            <span>身体比例微调 (Proportions)</span>
+            <button class="mini-btn" onclick="resetBodySculptExt('props')">重置比例</button>
+          </h2>
+          <div id="body-props-sliders"></div>
+        </div>
+        <div class="card">
+          <h2>
+            <span>胸臀精细雕塑 (Breasts &amp; Glutes)</span>
+            <button class="mini-btn" onclick="resetBodySculptExt('bg')">重置胸臀</button>
+          </h2>
+          <div class="seg-row">
+            <button class="seg-btn active" id="bg-side-both" onclick="setBgSide('both')">Both 对称</button>
+            <button class="seg-btn" id="bg-side-l" onclick="setBgSide('l')">Left 左</button>
+            <button class="seg-btn" id="bg-side-r" onclick="setBgSide('r')">Right 右</button>
+          </div>
+          <div id="body-bg-sliders"></div>
+        </div>
+        <div class="card">
+          <h2>
+            <span>AIST 人体测量学紧绷围度 (Survey)</span>
+            <button class="mini-btn" onclick="refreshAistSurvey()">刷新</button>
+          </h2>
+          <div class="kv-grid" id="aist-survey-grid"></div>
+        </div>
+      </div>
+
+      <!-- Body Tab 3: 27-Region Hierarchical PCA & Global PCA -->
+      <div id="bsub-regions" style="display:none; flex-direction:column; gap:7px;">
+        <div class="card">
+          <h2><span id="body-region-title">身体分区</span><button class="mini-btn" onclick="resetRegion()">重置本区</button></h2>
+          <div class="sub">点击模型选择部位，拖动该部位混合预设。拖动空白处转动视角。</div>
+          <div class="seg-row">
+            <button class="seg-btn active" id="battr-both" onclick="setBodyAttr('both')">骨骼 + 形体</button>
+            <button class="seg-btn" id="battr-skeleton" onclick="setBodyAttr('skeleton')">仅骨骼</button>
+            <button class="seg-btn" id="battr-shape" onclick="setBodyAttr('shape')">仅形体</button>
+          </div>
+          <select id="body-region-sel" onchange="selectEditRegion(this.value)"></select>
+          <div class="btn-row">
+            <button class="btn btn-sec" onclick="setOverlayMode('regions_all')">🎨 全部分区</button>
+            <button class="btn btn-sec" onclick="setOverlayMode('region_weight')">🔥 单区权重</button>
+            <button class="btn btn-sec" onclick="setOverlayMode('normal')">正常材质</button>
+          </div>
+          <div class="chk-row">
+            <input type="checkbox" id="body-region-sym" checked />
+            <label for="body-region-sym">左右对称联动 (Symmetric L/R)</label>
+          </div>
+          <div class="sub" style="color:#7dd3fc;">🦴 分区骨骼 PCA (<code>local_joint_*</code>)</div>
+          <div id="body-region-joint-sliders"></div>
+          <div class="sub" style="color:#f472b6;">🧬 分区软组织 PCA (<code>local_*</code>)</div>
+          <div id="body-region-shape-sliders"></div>
+          <a class="mini-btn" style="text-align:center;" href="http://127.0.0.1:5848/body-preview.html?source=creator" target="_blank">🔬 打开 Humanoit UE 5.9 基准对比 (:5848) ↗</a>
+        </div>
+        <div class="card">
+          <details>
+            <summary>▸ 全局二级 PCA (global_0..11) &amp; Uniform Scale</summary>
+            <div class="slider-row" style="margin-top:6px;">
+              <span>Uniform Scale</span>
+              <input id="body-scale" type="range" min="0.80" max="1.20" step="0.01" value="1.00" oninput="pushBodyGlobal()" />
+              <span class="slider-val" id="body-scale-v">1.00</span>
+            </div>
+            <div id="body-global-sliders" class="scroll-box" style="max-height:160px;"></div>
+          </details>
+        </div>
+      </div>
+
+      <!-- Body Tab 4: Pose / RBF / Skinning / Conform & Export -->
+      <div id="bsub-rig" style="display:none; flex-direction:column; gap:7px;">
+        <div class="card anim-card">
+          <h2>1. 骨骼姿态 + RBF &amp; Twist-Swing</h2>
+          <div class="slider-row"><span>左臂抬起</span><input id="p-arm-l" type="range" min="-0.4" max="1.4" step="0.02" value="0" oninput="pushBodyPose()" /><span class="slider-val" id="p-arm-l-v">0.00</span></div>
+          <div class="slider-row"><span>右臂抬起</span><input id="p-arm-r" type="range" min="-0.4" max="1.4" step="0.02" value="0" oninput="pushBodyPose()" /><span class="slider-val" id="p-arm-r-v">0.00</span></div>
+          <div class="slider-row"><span>左肘弯曲</span><input id="p-elb-l" type="range" min="-1.8" max="0.2" step="0.02" value="0" oninput="pushBodyPose()" /><span class="slider-val" id="p-elb-l-v">0.00</span></div>
+          <div class="slider-row"><span>左腿前抬</span><input id="p-leg-l" type="range" min="-0.3" max="1.2" step="0.02" value="0" oninput="pushBodyPose()" /><span class="slider-val" id="p-leg-l-v">0.00</span></div>
+          <div class="slider-row"><span>脊柱扭转</span><input id="p-spine" type="range" min="-0.7" max="0.7" step="0.02" value="0" oninput="pushBodyPose()" /><span class="slider-val" id="p-spine-v">0.00</span></div>
+          <div class="slider-row"><span>RBF 矫正增益</span><input id="p-rbf" type="range" min="0" max="2.0" step="0.05" value="1" oninput="pushBodyPose()" /><span class="slider-val" id="p-rbf-v">1.00</span></div>
+          <div class="chk-row"><input type="checkbox" id="p-ts" checked onchange="pushBodyPose()" /><label for="p-ts">启用 Twist-Swing 扭转防糖果纸拧结</label></div>
+        </div>
+        <div class="card">
+          <h2>2. 蒙皮 SparseMatrixPCA 热力图</h2>
+          <select id="body-heat-joint" onchange="applyBodyHeatmap()"><option value="-1">关闭蒙皮热力图（正常材质）</option></select>
+          <div id="body-skin-sliders"></div>
+        </div>
+        <div class="card">
+          <h2>3. 异构拓扑 Mesh Conform &amp; 工业导出</h2>
+          <input type="file" id="body-conform-file" accept=".obj,.glb,.ply" style="font-size:10.5px; width:100%;" />
+          <div class="btn-row">
+            <button class="btn btn-sec" onclick="uploadConform('body')">Conform 拟合</button>
+            <button class="btn btn-green" onclick="exportModel('body')">导出 .glb + .openrig</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== FACE PANEL ==================== -->
+    <div id="panel-face" style="display:none; flex-direction:column; gap:7px;">
+      <div class="subtabs">
+        <button class="subtab active" id="ftab-sculpt" onclick="switchFaceSub('sculpt')">🎯 3D拖拽</button>
+        <button class="subtab" id="ftab-patches" onclick="switchFaceSub('patches')">分区控制</button>
+        <button class="subtab" id="ftab-teeth" onclick="switchFaceSub('teeth')">🦷 牙齿</button>
+        <button class="subtab" id="ftab-anim" onclick="switchFaceSub('animate')">🎬 表情/视线</button>
+      </div>
+
+      <!-- Face Tab 1: Humanoit 3D Markers Direct Sculpt + Wendland C2 Precision + Taubin Smooth -->
+      <div id="fsub-sculpt" style="display:flex; flex-direction:column; gap:7px;">
+        <div class="card">
+          <h2>1. 3D 关键点直接拖拽 (Humanoit Markers)</h2>
+          <div class="hint">
+            直接拖拽视口中蓝色关键点即可实时捏脸！<br/>
+            • <b>普通拖拽</b>：屏幕平面变形 &nbsp;• <b>按住 <code>Shift</code></b>：推拉前后深度 (Z)<br/>
+            • <b><code>Alt</code>+点击</b>：钉住/解锁节点（绿色 📌 防连带漂移）
+          </div>
+          <div class="seg-row">
+            <button class="seg-btn active" id="fdrag-sculpt" onclick="setFaceDragMode('sculpt')">Sculpt (PCA 岭回归)</button>
+            <button class="seg-btn amber" id="fdrag-precision" onclick="setFaceDragMode('precision')">Precision (Wendland RBF)</button>
+          </div>
+          <div style="display:flex; gap:10px; font-size:11px;">
+            <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+              <input type="checkbox" id="face-marker-show" checked onchange="renderFaceMarkers2D()" /> 显示关键点
+            </label>
+            <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+              <input type="checkbox" id="face-marker-sym" checked /> 左右对称 Mirror
+            </label>
+          </div>
+          <div class="slider-row">
+            <span>正则项 λ</span>
+            <input id="face-sculpt-lam" type="range" min="0.005" max="0.20" step="0.005" value="0.03" oninput="document.getElementById('face-sculpt-lam-v').textContent=parseFloat(this.value).toFixed(3)" />
+            <span class="slider-val" id="face-sculpt-lam-v">0.030</span>
+          </div>
+          <div class="slider-row">
+            <span>RBF 半径 (mm)</span>
+            <input id="face-rbf-rad" type="range" min="8" max="55" step="1" value="22" oninput="document.getElementById('face-rbf-rad-v').textContent=this.value+'mm'" />
+            <span class="slider-val" id="face-rbf-rad-v">22mm</span>
+          </div>
+        </div>
+        <div class="card">
+          <h2>2. 表面平滑刷 (Surface Fairing)</h2>
+          <div class="sub">自动保护眼睑缝、唇缝、眼球与颈部接缝及已钉住关键点。</div>
+          <div class="slider-row">
+            <span>平滑强度</span>
+            <input id="face-smooth-str" type="range" min="0" max="1.0" step="0.05" value="0" onchange="pushFaceSmooth(this.value)" oninput="document.getElementById('face-smooth-str-v').textContent=Math.round(this.value*100)+'%'" />
+            <span class="slider-val" id="face-smooth-str-v">0%</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sec" onclick="clearFacePrecision()">清除 Precision/平滑</button>
+            <button class="btn btn-danger" onclick="resetFaceSculpt()">重置基础脸</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Face Tab 2: 16-Patch Gizmo + PCA + Semantics -->
+      <div id="fsub-patches" style="display:none; flex-direction:column; gap:7px;">
+        <div class="card">
+          <h2><span id="face-region-title">脸部分区</span><button class="mini-btn" onclick="resetRegion()">重置本区</button></h2>
+          <div class="sub">点击脸部选择分区，拖动直接调整。按住 Shift 拖动可调深度或绕 Z 轴旋转。</div>
+          <div class="seg-row" id="face-region-tools">
+            <button class="seg-btn active" data-tool="move">平移</button>
+            <button class="seg-btn" data-tool="rotate">旋转</button>
+            <button class="seg-btn" data-tool="scale">缩放</button>
+            <button class="seg-btn" data-tool="blend">混合</button>
+          </div>
+          <select id="face-patch-sel" onchange="selectEditRegion(this.value)"></select>
+          <div class="btn-row">
+            <button class="btn btn-sec" onclick="setOverlayMode('regions_all')">🎨 全部 Patch</button>
+            <button class="btn btn-sec" onclick="setOverlayMode('region_weight')">🔥 单区权重</button>
+            <button class="btn btn-sec" onclick="setOverlayMode('normal')">正常材质</button>
+          </div>
+          <div class="chk-row"><input type="checkbox" id="face-patch-sym" checked /><label for="face-patch-sym">左右对称编辑 (L/R)</label></div>
+          <div id="face-transforms"></div>
+          <div class="sub">局部形态 PCA（σ）</div>
+          <div id="face-patch-pca-sliders"></div>
+        </div>
+        <div class="card">
+          <h2>人脸语义映射</h2>
+          <div id="face-sem-sliders" class="scroll-box" style="max-height:130px;"></div>
+        </div>
+      </div>
+
+      <!-- Face Tab 3: Teeth -->
+      <div id="fsub-teeth" style="display:none; flex-direction:column; gap:7px;">
+        <div class="card">
+          <h2>MetaHuman 11 维牙齿造型 (Teeth)</h2>
+          <div class="slider-row">
+            <span style="color:#fbbf24;">预览张嘴检查</span>
+            <input id="teeth-preview-jaw" type="range" min="0" max="0.65" step="0.02" value="0" oninput="pushFaceTeeth()" />
+            <span class="slider-val" id="teeth-preview-jaw-v">0.00</span>
+          </div>
+          <div id="face-teeth-sliders" class="scroll-box tall"></div>
+        </div>
+      </div>
+
+      <!-- Face Tab 4: RigLogic Expressions, 9 Presets, Gains & Export -->
+      <div id="fsub-anim" style="display:none; flex-direction:column; gap:7px;">
+        <div class="card anim-card">
+          <h2>1. 9 套 Humanoit 表情预设</h2>
+          <div class="preset-grid" id="face-expr-presets"></div>
+          <div class="btn-row">
+            <button class="btn btn-amber" id="btn-anim-play" onclick="toggleFaceAnim()">▶ 表演循环</button>
+            <button class="btn btn-sec" onclick="applyHumanoitExprPreset('neutral')">归零 Neutral</button>
+          </div>
+        </div>
+        <div class="card anim-card">
+          <h2>2. 52 维 ARKit / OpenRigLogic 曲线</h2>
+          <select id="face-expr-region-sel" onchange="renderFaceExprCurves()"></select>
+          <div id="face-curves-list" class="scroll-box" style="max-height:185px;"></div>
+        </div>
+        <div class="card">
+          <h2>3. 骨骼 / BS / PSD 分层诊断 &amp; 导出</h2>
+          <div class="slider-row"><span>Joint Gain</span><input id="f-jgain" type="range" min="0" max="1" step="0.05" value="1" oninput="pushFaceCurves()" /><span class="slider-val" id="f-jgain-v">1.00</span></div>
+          <div class="slider-row"><span>BS Gain</span><input id="f-bsgain" type="range" min="0" max="1" step="0.05" value="1" oninput="pushFaceCurves()" /><span class="slider-val" id="f-bsgain-v">1.00</span></div>
+          <div class="slider-row"><span>PSD Gain</span><input id="f-psdgain" type="range" min="0" max="1.5" step="0.05" value="1" oninput="pushFaceCurves()" /><span class="slider-val" id="f-psdgain-v">1.00</span></div>
+          <select id="face-heat-joint" onchange="applyFaceHeatmap()"><option value="-1">关闭人脸蒙皮热力图</option></select>
+          <div id="face-skin-sliders"></div>
+          <div id="face-wrinkles"></div>
+          <input type="file" id="face-conform-file" accept=".obj,.glb,.ply" style="font-size:10px; width:100%;" />
+          <div class="btn-row">
+            <button class="btn btn-sec" onclick="uploadConform('face')">Conform 人脸</button>
+            <button class="btn btn-green" onclick="exportModel('face')">导出 .glb + .openrig</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== CREATURE PANEL ==================== -->
+    <div id="panel-creature" style="display:none; flex-direction:column; gap:7px;">
+      <div class="subtabs">
+        <button class="subtab active" id="ctab-sculpt" onclick="switchCreatureSub('sculpt')">👾 非对称雕塑</button>
+        <button class="subtab" id="ctab-anim" onclick="switchCreatureSub('animate')">🎬 RigLogic</button>
+      </div>
+      <div id="csub-sculpt" style="display:flex; flex-direction:column; gap:7px;">
+        <div class="card">
+          <h2>器官拓扑 &amp; 骨链比例</h2>
+          <div id="creature-organs-info" class="sub"></div>
+          <div id="creature-bone-props"></div>
+        </div>
+        <div class="card">
+          <h2>非对称器官 Patch Gizmo &amp; PCA</h2>
+          <select id="creature-patch-sel" onchange="renderCreaturePatchSliders()"></select>
+          <div class="slider-row"><span>Scale</span><input id="cp-scale" type="range" min="0.7" max="1.4" step="0.02" value="1" oninput="pushCreaturePatch()" /><span class="slider-val" id="cp-scale-v">1.00</span></div>
+          <div class="slider-row"><span>X</span><input id="cp-tx" type="range" min="-0.03" max="0.03" step="0.002" value="0" oninput="pushCreaturePatch()" /><span class="slider-val" id="cp-tx-v">0.000</span></div>
+          <div class="slider-row"><span>Y</span><input id="cp-ty" type="range" min="-0.03" max="0.03" step="0.002" value="0" oninput="pushCreaturePatch()" /><span class="slider-val" id="cp-ty-v">0.000</span></div>
+          <div class="slider-row"><span>Z</span><input id="cp-tz" type="range" min="-0.03" max="0.03" step="0.002" value="0" oninput="pushCreaturePatch()" /><span class="slider-val" id="cp-tz-v">0.000</span></div>
+          <div id="creature-patch-pca-sliders"></div>
+          <div id="creature-sem-sliders"></div>
+          <button class="btn btn-sec" onclick="resetCreatureSculpt()">重置怪兽造型</button>
+        </div>
+      </div>
+      <div id="csub-anim" style="display:none; flex-direction:column; gap:7px;">
+        <div class="card anim-card">
+          <h2>定制 RigLogic &amp; ARKit 重定向</h2>
+          <div class="btn-row">
+            <button class="btn btn-amber" onclick="applyCreaturePreset('roar')">咆哮</button>
+            <button class="btn btn-amber" onclick="applyCreaturePreset('blink')">独眼眨眼</button>
+            <button class="btn btn-amber" onclick="applyCreaturePreset('ear')">单耳抖动</button>
+            <button class="btn btn-sec" id="btn-canim-play" onclick="toggleCreatureAnim()">▶ 循环</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sec" onclick="pushArkitRetarget('human_blink')">ARKit→眨眼</button>
+            <button class="btn btn-sec" onclick="pushArkitRetarget('human_roar')">ARKit→咆哮</button>
+            <button class="btn btn-sec" onclick="pushArkitRetarget('human_surprise')">ARKit→惊讶</button>
+          </div>
+          <select id="creature-expr-region-sel" onchange="renderCreatureExprCurves()"></select>
+          <div id="creature-curves-list" class="scroll-box" style="max-height:180px;"></div>
+          <div class="slider-row"><span>Joint</span><input id="c-jgain" type="range" min="0" max="1" step="0.05" value="1" oninput="pushCreatureCurves()" /><span class="slider-val" id="c-jgain-v">1.00</span></div>
+          <div class="slider-row"><span>BS</span><input id="c-bsgain" type="range" min="0" max="1" step="0.05" value="1" oninput="pushCreatureCurves()" /><span class="slider-val" id="c-bsgain-v">1.00</span></div>
+          <div class="slider-row"><span>PSD</span><input id="c-psdgain" type="range" min="0" max="1.5" step="0.05" value="1" oninput="pushCreatureCurves()" /><span class="slider-val" id="c-psdgain-v">1.00</span></div>
+          <select id="creature-heat-joint" onchange="applyCreatureHeatmap()"><option value="-1">关闭怪兽蒙皮热力图</option></select>
+          <div id="creature-wrinkles"></div>
+          <button class="btn btn-green" onclick="exportModel('creature')">导出怪兽 .glb + .openrig</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="status">Loading OpenHumanStudio v4.0...</div>
+  </div>
+
+  <!-- ==================== CENTER 3D VIEWPORT ==================== -->
+  <div id="viewport">
+    <div id="hud">Initializing WebGL...</div>
+    <div id="finder-banner">🔍 部位拾取模式 (Control Finder)：点击模型选择部位 · 按 Esc 退出</div>
+    <div id="toolbar">
+      <div class="chip mode-pill mode-sculpt" id="chip-stage">Body：约束参数</div>
+      <div class="chip perf" id="chip-rtt">RTT: -- ms</div>
+      <div class="chip active" id="chip-vis-normal" onclick="setOverlayMode('normal')">Full</div>
+      <div class="chip" id="chip-clay" onclick="toggleClay()">Clay</div>
+      <div class="chip" id="chip-wire" onclick="toggleWire()">Wire</div>
+      <div class="chip" id="chip-vis-all" onclick="setOverlayMode('regions_all')">全部分区</div>
+      <div class="chip" id="chip-vis-weight" onclick="setOverlayMode('region_weight')">权重</div>
+      <div class="chip active" id="chip-meas-vis" onclick="toggleMeasVis()">📏 约束</div>
+      <div class="chip active" id="chip-joints" onclick="toggleJoints()">🦴 骨骼</div>
+      <div class="chip" id="chip-axes" onclick="toggleBoneAxes()">骨轴 XYZ</div>
+      <div class="chip amber" id="chip-finder" onclick="toggleControlFinder()" title="快捷键 I：点击模型任意部位直达控制项">🔍 拾取 (I)</div>
+      <div class="chip active" id="chip-insp" onclick="toggleInspector()">属性栏</div>
+    </div>
+    <div id="cam-bar">
+      <div class="chip" onclick="setCameraPreset('front')" title="快捷键 1">1 正</div>
+      <div class="chip" onclick="setCameraPreset('side')" title="快捷键 3">3 侧</div>
+      <div class="chip" onclick="setCameraPreset('back')" title="快捷键 Shift+1">背</div>
+      <div class="chip" onclick="setCameraPreset('top')" title="快捷键 7">7 顶</div>
+      <div class="chip" onclick="setCameraPreset('frame')" title="快捷键 F">F 框选</div>
+    </div>
+    <div id="meas-labels"></div>
+    <div id="face-markers-layer"></div>
+    <div id="marker-tooltip"></div>
+    <div id="region-legend"></div>
+  </div>
+
+  <!-- ==================== RIGHT PROPERTIES & PRESETS INSPECTOR ==================== -->
+  <div id="inspector">
+    <!-- 1. Active Selection / Control Properties -->
+    <div class="card">
+      <h2>Properties · 当前控制项</h2>
+      <div id="prop-box" class="sub">悬停或拖动任意测量项/关键点查看详情与精确输入。</div>
+    </div>
+
+    <!-- 2. 3-Way Circular Preset Blend Pad (Body & Face) -->
+    <div class="card" id="insp-blend-card">
+      <h2>
+        <span id="blend-title">三向预设混合盘 (3-Way Blend)</span>
+        <button class="mini-btn" onclick="resetBlendPad()">归中</button>
+      </h2>
+      <div class="pad-wrap">
+        <canvas id="blend-canvas" class="circle-pad" width="172" height="172"></canvas>
+        <div class="sub" id="blend-weights-txt" style="text-align:center;">拖动圆盘实时混合 3 套原型</div>
+      </div>
+      <div class="seg-row" id="blend-scope-row">
+        <button class="seg-btn active" id="bscope-whole" onclick="setBlendScope('whole')">全局 Whole</button>
+        <button class="seg-btn" id="bscope-local" onclick="setBlendScope('local')">当前分区</button>
+      </div>
+      <div class="seg-row" id="blend-mode-row" style="display:none;">
+        <button class="seg-btn active" id="fblend-both" onclick="setFaceBlendMode('both')">形态 + 比例</button>
+        <button class="seg-btn" id="fblend-features" onclick="setFaceBlendMode('features')">PCA</button>
+        <button class="seg-btn" id="fblend-proportions" onclick="setFaceBlendMode('proportions')">比例</button>
+      </div>
+    </div>
+
+    <!-- 3A. Body Inspector Dock: Pinned Constraints Tray + Quick Survey -->
+    <div class="card" id="insp-body-pins">
+      <h2>
+        <span>已锁定约束 (Pinned)</span>
+        <button class="mini-btn" onclick="clearPinnedMeasurements()">清空</button>
+      </h2>
+      <div id="pinned-chips" class="pin-chips"><span class="sub">暂无锁定项（编辑即自动 Pin）</span></div>
+    </div>
+
+    <!-- 3B. Face Inspector Dock: Interactive 2D Gaze Pad + Real-Time Eye Motion -->
+    <div class="card anim-card" id="insp-face-gaze" style="display:none;">
+      <h2>
+        <span>👁 视线与眼球追踪 (Eye Motion)</span>
+        <button class="mini-btn" onclick="centerGaze()">居中</button>
+      </h2>
+      <div class="seg-row">
+        <button class="seg-btn active" id="eye-mode-off" onclick="setEyeMotionMode('off')">Off</button>
+        <button class="seg-btn amber" id="eye-mode-idle" onclick="setEyeMotionMode('idle')">Idle 自然</button>
+        <button class="seg-btn green" id="eye-mode-cursor" onclick="setEyeMotionMode('cursor')">跟随光标</button>
+      </div>
+      <div class="pad-wrap">
+        <canvas id="gaze-canvas" class="gaze-pad" width="172" height="112"></canvas>
+        <div class="sub" id="gaze-txt">Gaze X: 0.00 · Y: 0.00（自动联动眼睑/眨眼）</div>
+      </div>
+    </div>
+
+    <!-- 4. Keyboard Shortcuts Reference -->
+    <div class="card">
+      <h2>快捷键 (Humanoit)</h2>
+      <div class="kv-grid">
+        <span class="k">正 / 侧 / 顶视图</span><span class="v">1 / 3 / 7</span>
+        <span class="k">框选角色</span><span class="v">F</span>
+        <span class="k">部位拾取 Control Finder</span><span class="v">I</span>
+        <span class="k">撤销上一步</span><span class="v">Ctrl + Z</span>
+        <span class="k">滑条精细 / 深度拖拽</span><span class="v">Shift + 拖</span>
+        <span class="k">Face 钉住关键点</span><span class="v">Alt + 点击</span>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(36, container.clientWidth / container.clientHeight, 0.01, 50);
+    camera.position.set(0, 1.0, 2.45);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    scene.add(new THREE.HemisphereLight(0xeef4ff, 0x262c3a, 1.08));
+    const keyL = new THREE.DirectionalLight(0xfff6eb, 1.30); keyL.position.set(1.8, 3.2, 2.8); scene.add(keyL);
+    const rimL = new THREE.DirectionalLight(0x7db3ff, 0.65); rimL.position.set(-2.5, 2.0, -2.5); scene.add(rimL);
+    const grid = new THREE.GridHelper(3, 18, 0x2a3447, 0x1a202c); scene.add(grid);
+
+    let meshObj = null, skeletonGroup = null, skelMeta = null, studioInfo = null, currentMode = 'body';
+    let bodySub = 'params', faceSub = 'sculpt', creatureSub = 'sculpt';
+    let showJoints = true, showWire = false, showClay = false, showMeasVis = true, showBoneAxes = false;
+    let controlFinderActive = false;
+    let overlayMode = 'normal', overlayReqSeq = 0, baseVertexColors = null;
+    let boneAxesLines = null;
+
+    // Body state
+    let bodyMeasCat = 'Global';
+    let bodyMeasCache = {}, bodyFittedCache = {}, bodyMeasBase = {}, bodyVarRanges = {};
+    let pinnedMeasurements = {};
+    let activeMeasName = null, draggingMeasName = null;
+    let bodyFatMode = 'creator', bgSide = 'both';
+    let bodySculptExt = {};
+    let blendScope = 'whole', faceBlendMode = 'both';
+    let blendDot = { x: 0, y: 0 };
+
+    // Face state
+    let faceCurvesState = {}, faceAnimRAF = null;
+    let faceLandmarks = [], faceDragMode = 'sculpt', activeMarkerId = null;
+    let draggingMarker = null; // { id, startX, startY, lastX, lastY }
+    let eyeMotionMode = 'off', eyeMotionRAF = null, gazeTarget = { x: 0, y: 0 }, cursorGaze = { x: 0, y: 0 };
+    let eyeState = { x: 0, y: 0, sx: 0, sy: 0, tx: 0, ty: 0, nextGlance: 0, nextMicro: 0, mx: 0, my: 0, nextBlink: 2.2, blinkT: -1, blinkAmp: 1.0, doublePending: false, lastSend: 0 };
+
+    // Creature state
+    let creatureCurvesState = {}, creatureAnimRAF = null;
+
+    // 3D Measurement visuals
+    const measVisGroup = new THREE.Group();
+    scene.add(measVisGroup);
+    const measDotGeom = new THREE.SphereGeometry(0.0055, 10, 8);
+    const measDotGeomLg = new THREE.SphereGeometry(0.0085, 12, 10);
+    let measLabelAnchors = [], _labelNodes = [];
+    const _projVec = new THREE.Vector3();
+    const raycaster = new THREE.Raycaster();
+
+    // Non-blocking 1-in-flight binary dispatcher (60 FPS coalescing!)
+    let inFlight = false;
+    const pending = [];
+    async function dispatchBinary(url, bodyObj, onMeta) {
+      if (inFlight) {
+        const last = pending.at(-1);
+        if (last?.url === url && !bodyObj.push_undo && url !== '/api/body/undo' && url !== '/api/face/undo') {
+          if (bodyObj.delta_xyz) bodyObj.delta_xyz = bodyObj.delta_xyz.map((v, i) => v + last.bodyObj.delta_xyz[i]);
+          if (last.bodyObj.push_undo) bodyObj.push_undo = true;
+          pending.pop();
+        }
+        pending.push({ url, bodyObj, onMeta });
+        return;
+      }
+      const domain = url.split('/')[2];
+      inFlight = true;
+      const t0 = performance.now();
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyObj)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const buf = await res.arrayBuffer();
+        const hdr = new Uint32Array(buf, 0, 3);
+        const metaLen = hdr[0], nV = hdr[1], nJ = hdr[2];
+        const metaBytes = new Uint8Array(buf, 12, metaLen);
+        const meta = metaLen > 0 ? JSON.parse(new TextDecoder().decode(metaBytes)) : {};
+        const pad = (4 - (metaLen % 4)) % 4;
+        const vOff = 12 + metaLen + pad;
+        const verts = new Float32Array(buf, vOff, nV);
+        const joints = new Float32Array(buf, vOff + nV * 4, nJ);
+        if (meta.region_controls) studioInfo[domain].region_controls = meta.region_controls;
+        if (domain === 'face' && meta.landmarks) faceLandmarks = meta.landmarks;
+        if (domain !== currentMode) return;
+        if (meta.undone) setBlendScope(blendScope);
+        updatePositionsFast(verts, joints);
+        if (meta.region_controls && inRegionPanel() && !pending.length &&
+            !['/api/body/regional', '/api/body/regional_joint', '/api/face/patch'].includes(url)) displayRegion();
+        if (onMeta) onMeta(meta);
+        if (meta.region_controls && inRegionPanel()) renderActivePropertyInspector();
+        document.getElementById('chip-rtt').textContent = `RTT: ${(performance.now() - t0).toFixed(1)} ms`;
+      } catch (err) {
+        document.getElementById('status').textContent = 'Error: ' + err.message;
+      } finally {
+        inFlight = false;
+        const next = pending.shift();
+        if (next) dispatchBinary(next.url, next.bodyObj, next.onMeta);
+      }
+    }
+
+    // ==================== 3D PARENT -> CHILD SKELETON RENDERER ====================
+    function _isTwistOrNullJoint(name) {
+      const l = (name || '').toLowerCase();
+      return l.includes('twist') || l.includes('_proc') || l.includes('null') || l === 'body_world';
+    }
+    function _isAuxBdJoint(name) { return (name || '').toLowerCase().startsWith('bd_'); }
+    function _buildSkeletonTopology(nJ) {
+      const modeInfo = studioInfo && studioInfo[currentMode];
+      const names = (modeInfo && modeInfo.joint_names) ? modeInfo.joint_names : [];
+      const parents = (modeInfo && modeInfo.parent_indices) ? modeInfo.parent_indices : [];
+      const coreEdges = [], auxEdges = [], coreNodeIdx = [], auxNodeIdx = [];
+      for (let j = 0; j < nJ; j++) {
+        const jn = names[j] || '';
+        const p = j < parents.length ? parents[j] : -1;
+        if (_isAuxBdJoint(jn)) { auxNodeIdx.push(j); if (p >= 0 && p < nJ) auxEdges.push([p, j]); continue; }
+        if (_isTwistOrNullJoint(jn)) continue;
+        coreNodeIdx.push(j);
+        if (p < 0 || p >= nJ) continue;
+        let pe = p, guard = 0;
+        while (pe >= 0 && _isTwistOrNullJoint(names[pe] || '') && (names[pe] || '').toLowerCase() !== 'body_world' && guard++ < 8) {
+          pe = pe < parents.length ? parents[pe] : -1;
+        }
+        if (pe >= 0 && pe < nJ && (names[pe] || '').toLowerCase() !== 'body_world') coreEdges.push([pe, j]);
+      }
+      return { coreEdges, auxEdges, coreNodeIdx, auxNodeIdx, isBody: currentMode === 'body' };
+    }
+    function _updateSkeletonGeometry(jointsF32) {
+      if (!skeletonGroup || !skelMeta) return;
+      const { coreEdges, auxEdges, coreNodeIdx, auxNodeIdx, isBody, triPos, edgePos, auxLinePos, corePtPos, auxPtPos,
+              triMesh, wireLines, auxLines, corePts, auxPts } = skelMeta;
+      const rMin = isBody ? 0.0022 : 0.0007, rMax = isBody ? 0.0135 : 0.0038, minLen = isBody ? 0.0018 : 0.0004;
+      let tOff = 0, eOff = 0;
+      for (let k = 0; k < coreEdges.length; k++) {
+        const p = coreEdges[k][0] * 3, c = coreEdges[k][1] * 3;
+        const px = jointsF32[p], py = jointsF32[p+1], pz = jointsF32[p+2];
+        const cx = jointsF32[c], cy = jointsF32[c+1], cz = jointsF32[c+2];
+        const dx = cx - px, dy = cy - py, dz = cz - pz, L = Math.hypot(dx, dy, dz);
+        if (L < minLen) { for (let z = 0; z < 72; z++) { triPos[tOff+z]=px; edgePos[eOff+z]=px; } tOff+=72; eOff+=72; continue; }
+        const invL = 1.0 / L, ux = dx*invL, uy = dy*invL, uz = dz*invL;
+        let hx = 0, hy = 1, hz = 0; if (Math.abs(uy) > 0.92) { hx = 0; hy = 0; hz = 1; }
+        let vx = hy*uz - hz*uy, vy = hz*ux - hx*uz, vz = hx*uy - hy*ux;
+        const vLen = Math.hypot(vx, vy, vz) || 1.0; vx /= vLen; vy /= vLen; vz /= vLen;
+        const wx = uy*vz - uz*vy, wy = uz*vx - ux*vz, wz = ux*vy - uy*vx;
+        const r = Math.min(rMax, Math.max(rMin, L * 0.105), L * 0.26);
+        const mx = px + dx * 0.18, my = py + dy * 0.18, mz = pz + dz * 0.18;
+        const ring = [
+          [mx + vx*r, my + vy*r, mz + vz*r], [mx + wx*r, my + wy*r, mz + wz*r],
+          [mx - vx*r, my - vy*r, mz - vz*r], [mx - wx*r, my - wy*r, mz - wz*r],
+        ];
+        for (let s = 0; s < 4; s++) {
+          const a = ring[s], b = ring[(s + 1) & 3];
+          triPos[tOff++]=px; triPos[tOff++]=py; triPos[tOff++]=pz;
+          triPos[tOff++]=b[0]; triPos[tOff++]=b[1]; triPos[tOff++]=b[2];
+          triPos[tOff++]=a[0]; triPos[tOff++]=a[1]; triPos[tOff++]=a[2];
+          triPos[tOff++]=cx; triPos[tOff++]=cy; triPos[tOff++]=cz;
+          triPos[tOff++]=a[0]; triPos[tOff++]=a[1]; triPos[tOff++]=a[2];
+          triPos[tOff++]=b[0]; triPos[tOff++]=b[1]; triPos[tOff++]=b[2];
+          edgePos[eOff++]=px; edgePos[eOff++]=py; edgePos[eOff++]=pz;
+          edgePos[eOff++]=a[0]; edgePos[eOff++]=a[1]; edgePos[eOff++]=a[2];
+          edgePos[eOff++]=a[0]; edgePos[eOff++]=a[1]; edgePos[eOff++]=a[2];
+          edgePos[eOff++]=b[0]; edgePos[eOff++]=b[1]; edgePos[eOff++]=b[2];
+          edgePos[eOff++]=a[0]; edgePos[eOff++]=a[1]; edgePos[eOff++]=a[2];
+          edgePos[eOff++]=cx; edgePos[eOff++]=cy; edgePos[eOff++]=cz;
+        }
+      }
+      if (triMesh) triMesh.geometry.attributes.position.needsUpdate = true;
+      if (wireLines) wireLines.geometry.attributes.position.needsUpdate = true;
+      let aOff = 0;
+      for (let k = 0; k < auxEdges.length; k++) {
+        const p = auxEdges[k][0]*3, c = auxEdges[k][1]*3;
+        auxLinePos[aOff++]=jointsF32[p]; auxLinePos[aOff++]=jointsF32[p+1]; auxLinePos[aOff++]=jointsF32[p+2];
+        auxLinePos[aOff++]=jointsF32[c]; auxLinePos[aOff++]=jointsF32[c+1]; auxLinePos[aOff++]=jointsF32[c+2];
+      }
+      if (auxLines) auxLines.geometry.attributes.position.needsUpdate = true;
+      for (let i = 0; i < coreNodeIdx.length; i++) { const j3 = coreNodeIdx[i]*3; corePtPos[i*3]=jointsF32[j3]; corePtPos[i*3+1]=jointsF32[j3+1]; corePtPos[i*3+2]=jointsF32[j3+2]; }
+      if (corePts) corePts.geometry.attributes.position.needsUpdate = true;
+      for (let i = 0; i < auxNodeIdx.length; i++) { const j3 = auxNodeIdx[i]*3; auxPtPos[i*3]=jointsF32[j3]; auxPtPos[i*3+1]=jointsF32[j3+1]; auxPtPos[i*3+2]=jointsF32[j3+2]; }
+      if (auxPts) auxPts.geometry.attributes.position.needsUpdate = true;
+    }
+
+    function setGeometryBinary(vertsF32, facesU32, jointsF32) {
+      if (meshObj) { scene.remove(meshObj); meshObj.geometry.dispose(); }
+      if (skeletonGroup) {
+        skeletonGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+        scene.remove(skeletonGroup); skeletonGroup = null; skelMeta = null;
+      }
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertsF32), 3));
+      const nV = vertsF32.length / 3;
+      const cols = new Float32Array(nV * 3);
+      for (let i = 0; i < nV; i++) { cols[i*3]=0.82; cols[i*3+1]=0.73; cols[i*3+2]=0.66; }
+      geom.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      geom.setIndex(new THREE.BufferAttribute(new Uint32Array(facesU32), 1));
+      geom.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: showClay ? 0.72 : 0.48, metalness: 0.04, wireframe: showWire });
+      meshObj = new THREE.Mesh(geom, mat);
+      scene.add(meshObj);
+
+      const nJ = jointsF32.length / 3;
+      const topo = _buildSkeletonTopology(nJ);
+      skeletonGroup = new THREE.Group();
+      skeletonGroup.visible = showJoints;
+      skeletonGroup.renderOrder = 950;
+      const triPos = new Float32Array(topo.coreEdges.length * 72);
+      const edgePos = new Float32Array(topo.coreEdges.length * 72);
+      const auxLinePos = new Float32Array(topo.auxEdges.length * 6);
+      const corePtPos = new Float32Array(topo.coreNodeIdx.length * 3);
+      const auxPtPos = new Float32Array(topo.auxNodeIdx.length * 3);
+      let triMesh = null, wireLines = null, auxLines = null, corePts = null, auxPts = null;
+      if (topo.coreEdges.length > 0) {
+        const triGeo = new THREE.BufferGeometry(); triGeo.setAttribute('position', new THREE.BufferAttribute(triPos, 3));
+        triMesh = new THREE.Mesh(triGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+        triMesh.renderOrder = 950; skeletonGroup.add(triMesh);
+        const edgeGeo = new THREE.BufferGeometry(); edgeGeo.setAttribute('position', new THREE.BufferAttribute(edgePos, 3));
+        wireLines = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.90, depthTest: false }));
+        wireLines.renderOrder = 951; skeletonGroup.add(wireLines);
+      }
+      if (topo.auxEdges.length > 0) {
+        const auxGeo = new THREE.BufferGeometry(); auxGeo.setAttribute('position', new THREE.BufferAttribute(auxLinePos, 3));
+        auxLines = new THREE.LineSegments(auxGeo, new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.78, depthTest: false }));
+        auxLines.renderOrder = 952; skeletonGroup.add(auxLines);
+      }
+      if (topo.coreNodeIdx.length > 0) {
+        const cpGeo = new THREE.BufferGeometry(); cpGeo.setAttribute('position', new THREE.BufferAttribute(corePtPos, 3));
+        corePts = new THREE.Points(cpGeo, new THREE.PointsMaterial({ color: 0xe0f2fe, size: topo.isBody ? 0.011 : 0.0038, depthTest: false }));
+        corePts.renderOrder = 953; skeletonGroup.add(corePts);
+      }
+      if (topo.auxNodeIdx.length > 0) {
+        const apGeo = new THREE.BufferGeometry(); apGeo.setAttribute('position', new THREE.BufferAttribute(auxPtPos, 3));
+        auxPts = new THREE.Points(apGeo, new THREE.PointsMaterial({ color: 0xf59e0b, size: topo.isBody ? 0.010 : 0.0035, depthTest: false }));
+        auxPts.renderOrder = 954; skeletonGroup.add(auxPts);
+      }
+      skelMeta = { ...topo, triPos, edgePos, auxLinePos, corePtPos, auxPtPos, triMesh, wireLines, auxLines, corePts, auxPts };
+      _updateSkeletonGeometry(jointsF32);
+      scene.add(skeletonGroup);
+    }
+
+    function updatePositionsFast(vertsF32, jointsF32) {
+      if (!meshObj) return;
+      const pos = meshObj.geometry.attributes.position;
+      if (pos.array.length === vertsF32.length) {
+        pos.array.set(vertsF32); pos.needsUpdate = true; meshObj.geometry.computeVertexNormals();
+      }
+      if (jointsF32 && jointsF32.length > 0) _updateSkeletonGeometry(jointsF32);
+      if (currentMode === 'body' && showMeasVis) rebuildMeasurementVisuals();
+      if (currentMode === 'face') renderFaceMarkers2D();
+    }
+
+    // ==================== SHADING, OVERLAYS & CAMERA PRESETS ====================
+    function applyHeatmap(weightsF32) {
+      if (!meshObj) return;
+      const col = meshObj.geometry.attributes.color;
+      const n = Math.min(weightsF32.length, col.count);
+      const stops = [[0,[0.14,0.17,0.24]],[0.03,[0.16,0.28,0.62]],[0.25,[0.15,0.45,0.94]],[0.50,[0.04,0.74,0.84]],[0.72,[0.16,0.82,0.38]],[0.88,[0.95,0.76,0.08]],[1,[0.96,0.22,0.22]]];
+      for (let i = 0; i < n; i++) {
+        const w = Math.min(1, Math.max(0, weightsF32[i]));
+        let c = stops[stops.length - 1][1];
+        for (let s = 0; s < stops.length - 1; s++) {
+          if (w <= stops[s + 1][0]) {
+            const t = (w - stops[s][0]) / Math.max(stops[s + 1][0] - stops[s][0], 1e-6);
+            const a = stops[s][1], b = stops[s + 1][1];
+            c = [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]; break;
+          }
+        }
+        col.array[i*3]=c[0]; col.array[i*3+1]=c[1]; col.array[i*3+2]=c[2];
+      }
+      col.needsUpdate = true;
+    }
+    function applyRawColors(rgbF32) {
+      if (!meshObj) return;
+      const col = meshObj.geometry.attributes.color;
+      col.array.set(rgbF32.subarray(0, Math.min(rgbF32.length, col.array.length)));
+      col.needsUpdate = true;
+    }
+    window.clearHeatmap = () => {
+      if (!meshObj) return;
+      const col = meshObj.geometry.attributes.color;
+      if (showClay) {
+        for (let i = 0; i < col.count; i++) { col.array[i*3]=0.76; col.array[i*3+1]=0.76; col.array[i*3+2]=0.78; }
+      } else if (baseVertexColors && baseVertexColors.length === col.array.length) {
+        col.array.set(baseVertexColors);
+      } else {
+        for (let i = 0; i < col.count; i++) { col.array[i*3]=0.82; col.array[i*3+1]=0.73; col.array[i*3+2]=0.66; }
+      }
+      col.needsUpdate = true;
+    };
+    window.toggleClay = () => {
+      showClay = !showClay;
+      document.getElementById('chip-clay').classList.toggle('active', showClay);
+      if (meshObj) meshObj.material.roughness = showClay ? 0.72 : 0.48;
+      if (overlayMode === 'normal') clearHeatmap();
+    };
+    window.toggleWire = () => { showWire = !showWire; if (meshObj) meshObj.material.wireframe = showWire; document.getElementById('chip-wire').classList.toggle('active', showWire); };
+    window.toggleJoints = () => { showJoints = !showJoints; if (skeletonGroup) skeletonGroup.visible = showJoints; document.getElementById('chip-joints').classList.toggle('active', showJoints); };
+    window.toggleMeasVis = () => { showMeasVis = !showMeasVis; document.getElementById('chip-meas-vis').classList.toggle('active', showMeasVis); rebuildMeasurementVisuals(); };
+    window.toggleInspector = () => {
+      const el = document.getElementById('inspector');
+      el.classList.toggle('collapsed');
+      document.getElementById('chip-insp').classList.toggle('active', !el.classList.contains('collapsed'));
+      setTimeout(() => { camera.aspect = container.clientWidth / container.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(container.clientWidth, container.clientHeight); }, 20);
+    };
+
+    window.setCameraPreset = (preset) => {
+      const isBody = currentMode === 'body';
+      const tgt = new THREE.Vector3(-0.02, 0.02, 0.02);
+      let d = 0.62;
+      if (meshObj && (isBody || currentMode === 'face')) {
+        meshObj.geometry.computeBoundingBox();
+        const box = meshObj.geometry.boundingBox, size = box.getSize(new THREE.Vector3());
+        box.getCenter(tgt);
+        const side = preset.startsWith('side'), top = preset === 'top';
+        const height = top ? size.z : size.y;
+        const width = side ? size.z : size.x;
+        const depth = side ? size.x : top ? size.y : size.z;
+        const span = Math.max(height / 0.84, width / (0.92 * camera.aspect));
+        d = depth / 2 + span / (2 * Math.tan(camera.fov * Math.PI / 360));
+      }
+      if (preset === 'front' || preset === 'frame') camera.position.set(tgt.x, tgt.y + (isBody ? 0.10 : 0.01), tgt.z + d);
+      else if (preset === 'back') camera.position.set(tgt.x, tgt.y + (isBody ? 0.10 : 0.01), tgt.z - d);
+      else if (preset === 'side') camera.position.set(tgt.x + d, tgt.y + (isBody ? 0.08 : 0.0), tgt.z);
+      else if (preset === 'side_r') camera.position.set(tgt.x - d, tgt.y + (isBody ? 0.08 : 0.0), tgt.z);
+      else if (preset === 'top') camera.position.set(tgt.x, tgt.y + d, tgt.z + 0.05);
+      controls.target.copy(tgt);
+      controls.update();
+    };
+
+    async function refreshBoneAxes() {
+      if (!showBoneAxes || currentMode !== 'body') { if (boneAxesLines) boneAxesLines.visible = false; return; }
+      try {
+        const d = await (await fetch('/api/body/bone_axes')).json();
+        const J = d.origins.length, posArr = new Float32Array(J*18), colArr = new Float32Array(J*18);
+        let p = 0;
+        for (let i = 0; i < J; i++) {
+          const o = d.origins[i], ax = d.axis_x[i], ay = d.axis_y[i], az = d.axis_z[i];
+          const jn = (d.joint_names[i] || '').toLowerCase();
+          const sc = (jn.includes('index')||jn.includes('middle')||jn.includes('ring')||jn.includes('pinky')||jn.includes('thumb')||jn.includes('tongue')||jn.includes('teeth')||jn.includes('eye')||jn.includes('null')) ? 0.30 : 1.0;
+          posArr.set([o[0],o[1],o[2], o[0]+ax[0]*0.048*sc,o[1]+ax[1]*0.048*sc,o[2]+ax[2]*0.048*sc], p); colArr.set([1,0.22,0.22,1,0.22,0.22], p); p+=6;
+          posArr.set([o[0],o[1],o[2], o[0]+ay[0]*0.030*sc,o[1]+ay[1]*0.030*sc,o[2]+ay[2]*0.030*sc], p); colArr.set([0.2,0.95,0.35,0.2,0.95,0.35], p); p+=6;
+          posArr.set([o[0],o[1],o[2], o[0]+az[0]*0.030*sc,o[1]+az[1]*0.030*sc,o[2]+az[2]*0.030*sc], p); colArr.set([0.28,0.58,1,0.28,0.58,1], p); p+=6;
+        }
+        if (!boneAxesLines) {
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+          geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+          boneAxesLines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true, opacity: 0.92 }));
+          boneAxesLines.renderOrder = 999; scene.add(boneAxesLines);
+        } else {
+          boneAxesLines.geometry.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+          boneAxesLines.geometry.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+        }
+        boneAxesLines.visible = true;
+      } catch (e) { console.warn(e); }
+    }
+    window.toggleBoneAxes = async () => { showBoneAxes = !showBoneAxes; document.getElementById('chip-axes').classList.toggle('active', showBoneAxes); await refreshBoneAxes(); };
+
+    function renderRegionLegend(activeName) {
+      const box = document.getElementById('region-legend');
+      if (overlayMode === 'normal') { box.style.display = 'none'; return; }
+      box.style.display = 'flex';
+      const pal = currentMode === 'body' ? (studioInfo.body.region_palette || {}) : (currentMode === 'face' ? (studioInfo.face.patch_palette || {}) : (studioInfo.creature.patch_palette || {}));
+      if (overlayMode === 'regions_all') {
+        let pills = '';
+        for (const [name, hex] of Object.entries(pal)) {
+          pills += `<span class="leg-pill${name === activeName ? ' active' : ''}" onclick="selectRegionFromLegend('${name}')"><span class="leg-dot" style="background:${hex}"></span>${name}</span>`;
+        }
+        box.innerHTML = `<div class="leg-title"><span>🎨 ${Object.keys(pal).length} 分区总览（点击查看单区权重）</span></div><div class="leg-pills">${pills}</div>`;
+      } else {
+        box.innerHTML = `<div class="leg-title"><span>🔥 生效权重：<code>${activeName}</code></span><span class="leg-pill" onclick="setOverlayMode('regions_all')">切回全部分区</span></div><div class="cbar-grad"></div><div class="cbar-ticks"><span>0.00</span><span>0.50</span><span>1.00</span></div>`;
+      }
+    }
+    window.selectRegionFromLegend = (name) => {
+      overlayMode = 'region_weight';
+      if (currentMode === 'creature') {
+        document.getElementById('creature-patch-sel').value = name;
+        renderCreaturePatchSliders();
+        refreshRegionOverlay();
+      } else selectEditRegion(name);
+    };
+    window.refreshRegionOverlay = async () => {
+      const mySeq = ++overlayReqSeq;
+      document.getElementById('chip-vis-normal').classList.toggle('active', overlayMode === 'normal');
+      document.getElementById('chip-vis-all').classList.toggle('active', overlayMode === 'regions_all');
+      document.getElementById('chip-vis-weight').classList.toggle('active', overlayMode === 'region_weight');
+      const activeName = currentMode === 'body' ? document.getElementById('body-region-sel')?.value : (currentMode === 'face' ? document.getElementById('face-patch-sel')?.value : document.getElementById('creature-patch-sel')?.value);
+      if (overlayMode === 'normal') { clearHeatmap(); renderRegionLegend(activeName); return; }
+      if (overlayMode === 'regions_all') {
+        const buf = await fetch(`/api/${currentMode}/region_colors/all`).then(r => r.arrayBuffer());
+        if (mySeq !== overlayReqSeq) return;
+        applyRawColors(new Float32Array(buf)); renderRegionLegend(activeName); return;
+      }
+      if (overlayMode === 'region_weight' && activeName) {
+        const buf = await fetch(`/api/${currentMode}/region_weights/${encodeURIComponent(activeName)}`).then(r => r.arrayBuffer());
+        if (mySeq !== overlayReqSeq) return;
+        applyHeatmap(new Float32Array(buf)); renderRegionLegend(activeName);
+      }
+    };
+    window.setOverlayMode = (mode) => { overlayMode = mode; refreshRegionOverlay(); };
+
+    // ==================== MODE & SUB-TAB SWITCHING ====================
+    function updateStageChip() {
+      const el = document.getElementById('chip-stage');
+      const isAnim = (currentMode === 'body' && bodySub === 'rig') || (currentMode === 'face' && faceSub === 'animate') || (currentMode === 'creature' && creatureSub === 'animate');
+      renderActivePropertyInspector();
+      el.className = 'chip mode-pill ' + (isAnim ? 'mode-anim' : 'mode-sculpt');
+      if (currentMode === 'body') {
+        const lbl = { params: 'Body：约束参数 (Auto-Pin)', sculpt: 'Body：比例与胸臀雕塑', regions: '身体分区 · ' + regionLabel(selectedRegion()), rig: 'Body：姿态 & RBF' }[bodySub];
+        el.textContent = lbl || 'Body';
+      } else if (currentMode === 'face') {
+        const lbl = { sculpt: 'Face：3D关键点拖拽 (Markers)', patches: '脸部分区 · ' + regionLabel(selectedRegion()), teeth: 'Face：牙齿造型', animate: 'Face：表情与眼球追踪' }[faceSub];
+        el.textContent = lbl || 'Face';
+      } else {
+        el.textContent = creatureSub === 'sculpt' ? 'Creature：非对称器官雕塑' : 'Creature：定制 RigLogic';
+      }
+    }
+
+    window.switchMode = async (mode) => {
+      stopEyeMotion();
+      if (faceAnimRAF) { cancelAnimationFrame(faceAnimRAF); faceAnimRAF = null; }
+      if (creatureAnimRAF) { cancelAnimationFrame(creatureAnimRAF); creatureAnimRAF = null; }
+      toggleControlFinder(false);
+      currentMode = mode;
+      document.getElementById('status').textContent = '';
+      for (const m of ['body', 'face', 'creature']) {
+        document.getElementById(`tab-${m}`).classList.toggle('active', mode === m);
+        document.getElementById(`panel-${m}`).style.display = mode === m ? 'flex' : 'none';
+      }
+      document.getElementById('insp-body-pins').style.display = mode === 'body' ? 'flex' : 'none';
+      document.getElementById('insp-face-gaze').style.display = mode === 'face' ? 'flex' : 'none';
+      document.getElementById('insp-blend-card').style.display = mode === 'creature' ? 'none' : 'flex';
+      document.getElementById('blend-mode-row').style.display = mode === 'face' ? 'flex' : 'none';
+      document.getElementById('blend-title').textContent = mode === 'body' ? '体型三向预设混合盘' : '人脸三向预设混合盘';
+      document.getElementById('chip-meas-vis').style.display = mode === 'body' ? 'block' : 'none';
+      document.getElementById('chip-finder').style.display = mode !== 'creature' ? 'block' : 'none';
+      document.getElementById('chip-axes').style.display = mode === 'body' ? 'block' : 'none';
+
+      const buf = await fetch(`/api/mesh/${mode}/init`).then(r => r.arrayBuffer());
+      const hdr = new Uint32Array(buf, 0, 3);
+      const nV = hdr[0], nF = hdr[1], nJ = hdr[2];
+      setGeometryBinary(new Float32Array(buf, 12, nV), new Uint32Array(buf, 12 + nV*4, nF), new Float32Array(buf, 12 + (nV+nF)*4, nJ));
+      try { baseVertexColors = new Float32Array(await fetch(`/api/mesh/${mode}/base_colors`).then(r => r.arrayBuffer())); clearHeatmap(); } catch (e) { baseVertexColors = null; }
+
+      if (mode === 'body' && studioInfo.body) {
+        grid.visible = true; setCameraPreset('front');
+        document.getElementById('hud').innerHTML = `<b>Body</b> · V=${studioInfo.body.num_vertices} Bones=${studioInfo.body.num_joints}<br/>Sym=${studioInfo.body.num_sym_controls} → GUI=${studioInfo.body.num_gui_controls} → Raw=${studioInfo.body.num_raw_controls} | Meas=${Object.keys(studioInfo.body.measurements || {}).length}`;
+      } else if (mode === 'face' && studioInfo.face) {
+        grid.visible = false; setCameraPreset('front');
+        document.getElementById('hud').innerHTML = `<b>Face</b> · V=${studioInfo.face.num_vertices} Bones=${studioInfo.face.num_joints}<br/>分区 ${Object.keys(studioInfo.face.patches).length} · 关键点 ${faceLandmarks.length} · FACS ${studioInfo.face.gui_controls.length}`;
+        renderFaceMarkers2D(); drawGazePad();
+      } else if (mode === 'creature' && studioInfo.creature) {
+        grid.visible = false; setCameraPreset('front');
+        document.getElementById('hud').innerHTML = `<b>Creature (${studioInfo.creature.name})</b> | V=${studioInfo.creature.num_vertices} Bones=${studioInfo.creature.num_joints}`;
+      }
+      blendDot = { x: 0, y: 0 }; drawBlendPad();
+      if (mode !== 'creature') {
+        displayRegion();
+        setBlendScope(inRegionPanel() ? 'local' : 'whole');
+      }
+      updateStageChip(); refreshRegionOverlay(); rebuildMeasurementVisuals();
+      if (mode !== 'face') renderFaceMarkers2D();
+    };
+
+    window.switchBodySub = (sub) => {
+      bodySub = sub;
+      for (const s of ['params', 'sculpt', 'regions', 'rig']) {
+        document.getElementById(`btab-${s}`).className = 'subtab' + (sub === s ? (s === 'rig' ? ' anim-active' : ' active') : '');
+        document.getElementById(`bsub-${s}`).style.display = sub === s ? 'flex' : 'none';
+      }
+      if (sub === 'sculpt') refreshAistSurvey();
+      if (sub === 'regions') displayRegion();
+      setBlendScope(sub === 'regions' ? 'local' : 'whole');
+      updateStageChip();
+    };
+
+    window.switchFaceSub = (sub) => {
+      faceSub = sub;
+      if (sub !== 'animate') stopEyeMotion();
+      if (faceAnimRAF) { cancelAnimationFrame(faceAnimRAF); faceAnimRAF = null; }
+      for (const s of ['sculpt', 'patches', 'teeth', 'anim']) {
+        const key = s === 'anim' ? 'animate' : s;
+        document.getElementById(`ftab-${s}`).className = 'subtab' + (sub === key ? (key === 'animate' ? ' anim-active' : ' active') : '');
+        document.getElementById(`fsub-${s}`).style.display = sub === key ? 'flex' : 'none';
+      }
+      if (sub !== 'animate' && sub !== 'teeth') {
+        for (const c of studioInfo.face.gui_controls) faceCurvesState[c] = 0;
+        renderFaceExprCurves();
+        dispatchBinary('/api/face/mode', { mode: 'sculpt' }, updateWrinklesUI);
+      } else if (sub === 'animate') {
+        dispatchBinary('/api/face/mode', { mode: 'animate' }, updateWrinklesUI);
+      }
+      if (sub === 'patches') displayRegion();
+      setBlendScope(sub === 'patches' ? 'local' : 'whole');
+      renderFaceMarkers2D(); updateStageChip();
+    };
+
+    // ==================== BODY MEASUREMENTS (HUMANOIT AUTO-PIN + VARIABLE RANGES + CLICK-TO-TYPE) ====================
+    function measSlug(name) { return name.replace(/[^a-zA-Z0-9]/g, '_'); }
+    function measKindIcon(k) { return k === 'circumference' ? '◯' : (k === 'axis' || k === 'height' ? '↕' : (k === 'semantic' ? '✦' : '╱')); }
+    function formatMeasVal(m, v) { return m.kind === 'semantic' ? v.toFixed(2) : `${(v * 100).toFixed(1)}cm`; }
+    function getMeasBounds(m) {
+      const vr = bodyVarRanges[m.name];
+      const cur = bodyMeasCache[m.name] !== undefined ? bodyMeasCache[m.name] : (bodyMeasBase[m.name] || 0.5);
+      let lo = vr ? vr.min : (m.kind === 'semantic' ? 0 : Math.max(0.02, cur * 0.7));
+      let hi = vr ? vr.max : (m.kind === 'semantic' ? 1 : cur * 1.35);
+      // Humanoit out-of-bounds gesture safety (`fitBounds`): never snap a value outside nominal limits!
+      if (cur < lo) lo = cur;
+      if (cur > hi) hi = cur;
+      return { min: parseFloat(lo.toFixed(4)), max: parseFloat(hi.toFixed(4)), step: m.kind === 'semantic' ? 0.01 : 0.0001 };
+    }
+
+    function updatePinnedTray() {
+      const keys = Object.keys(pinnedMeasurements);
+      const btn = document.getElementById('btn-clear-pins');
+      if (btn) btn.textContent = `🔓 解锁全部 (${keys.length})`;
+      const tray = document.getElementById('pinned-chips');
+      if (!tray) return;
+      if (!keys.length) { tray.innerHTML = '<span class="sub">暂无锁定项（编辑任意参数自动 Pin）</span>'; return; }
+      const specs = studioInfo.body.measurement_specs || [];
+      tray.innerHTML = keys.map(nm => {
+        const sp = specs.find(s => s.name === nm);
+        const vStr = sp ? formatMeasVal(sp, pinnedMeasurements[nm]) : pinnedMeasurements[nm].toFixed(3);
+        return `<span class="pin-chip">📌 ${nm}: ${vStr}<button onclick="unpinOne('${nm}')" title="解锁">×</button></span>`;
+      }).join('');
+    }
+
+    function renderActivePropertyInspector() {
+      const box = document.getElementById('prop-box');
+      if (!box) return;
+      box.textContent = '悬停或拖动测量项、关键点查看详情。';
+      if (inRegionPanel()) {
+        const name = selectedRegion(), state = studioInfo[currentMode]?.region_controls?.[name];
+        if (!state) {
+          box.textContent = '当前后端未加载分区控制，请重启 Studio 服务。';
+          return;
+        }
+        const modes = currentMode === 'body' ? '骨骼 ' + state.joint.length + ' · 形体 ' + state.shape.length
+          : '形态 ' + state.shape.length + ' · 缩放 ' + state.scale.toFixed(2);
+        box.textContent = regionLabel(name) + ' (' + name + ')  ·  ' + modes;
+        if (currentMode === 'body') {
+          for (const m of studioInfo.body.measurement_specs) {
+            if (!m.solve_regions.includes(name) && !m.solve_regions.includes('joint_' + name)) continue;
+            const button = document.createElement('button');
+            button.className = 'mini-btn region-measure';
+            button.textContent = m.name + '  ' + formatMeasVal(m, bodyMeasCache[m.name] ?? 0);
+            button.title = '转到测量约束';
+            button.onclick = () => {
+              switchBodySub('params');
+              setBodyMeasCat(m.category || '__all__');
+              setActiveMeas(m.name);
+              document.getElementById('bms_' + measSlug(m.name))?.focus();
+            };
+            box.append(button);
+          }
+        }
+      } else if (currentMode === 'body' && activeMeasName && studioInfo?.body) {
+        const m = (studioInfo.body.measurement_specs || []).find(s => s.name === activeMeasName);
+        if (!m) return;
+        const val = bodyMeasCache[m.name] ?? 0;
+        const fitV = bodyFittedCache[m.name] ?? val;
+        const isPin = m.name in pinnedMeasurements;
+        const b = getMeasBounds(m);
+        const diff = Math.abs(val - fitV);
+        const sculptNote = (m.kind !== 'semantic' && diff > 0.0015) ? `<span class="k">Fitted (雕塑前)</span><span class="v">${formatMeasVal(m, fitV)}</span>` : '';
+        box.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <strong style="color:#fbbf24; font-size:12px;">${measKindIcon(m.kind)} ${m.name}</strong>
+            <button class="mini-btn" onclick="toggleMeasPin('${m.name}')">${isPin ? '📌 已锁定' : '○ 未锁定'}</button>
+          </div>
+          <div class="kv-grid">
+            <span class="k">当前实测</span><span class="v">${formatMeasVal(m, val)}</span>
+            ${sculptNote}
+            <span class="k">动态范围</span><span class="v">${formatMeasVal(m, b.min)} ~ ${formatMeasVal(m, b.max)}</span>
+            <span class="k">求解阶段</span><span class="v">Stage ${m.solve_stage} (${m.kind})</span>
+          </div>
+          <div class="btn-row" style="margin-top:6px;">
+            <button class="mini-btn" style="flex:1;" onclick="resetSingleMeas('${m.name}')">↺ 解锁并恢复单项</button>
+          </div>`;
+      } else if (currentMode === 'face' && faceSub === 'sculpt' && activeMarkerId) {
+        const lm = faceLandmarks.find(l => l.id === activeMarkerId);
+        if (!lm) return;
+        box.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <strong style="color:#fbbf24; font-size:12px;">🎯 ${lm.label}</strong>
+            <button class="mini-btn" onclick="toggleFacePin('${lm.id}')">${lm.pinned ? '📌 已钉住' : '○ 钉住 (Alt)'}</button>
+          </div>
+          <div class="kv-grid">
+            <span class="k">所属分区</span><button class="mini-btn" id="marker-region"></button>
+            <span class="k">解剖分组</span><span class="v">${lm.group}</span>
+            <span class="k">默认 RBF 半径</span><span class="v">${lm.default_radius_mm} mm</span>
+            <span class="k">对称镜像</span><span class="v">${lm.mirror_id || '中轴线'}</span>
+          </div>`;
+        const jump = document.getElementById('marker-region');
+        jump.textContent = regionLabel(lm.patch_name) + ' ↗';
+        jump.onclick = () => selectEditRegion(lm.patch_name);
+      }
+    }
+
+    window.setActiveMeas = (name) => {
+      activeMeasName = name;
+      document.querySelectorAll('#body-meas-grid .meas-row').forEach(r => r.classList.toggle('active', r.dataset.meas === (draggingMeasName || activeMeasName)));
+      renderActivePropertyInspector();
+      if (currentMode === 'body' && showMeasVis) rebuildMeasurementVisuals();
+    };
+
+    window.toggleMeasPin = (name) => {
+      if (name in pinnedMeasurements) delete pinnedMeasurements[name];
+      else pinnedMeasurements[name] = bodyMeasCache[name] ?? 0;
+      updatePinnedTray(); renderBodyMeasurements(); renderActivePropertyInspector(); rebuildMeasurementVisuals();
+    };
+    window.unpinOne = (name) => { delete pinnedMeasurements[name]; updatePinnedTray(); renderBodyMeasurements(); rebuildMeasurementVisuals(); };
+    window.clearPinnedMeasurements = () => {
+      pinnedMeasurements = {};
+      updatePinnedTray(); renderBodyMeasurements(); rebuildMeasurementVisuals();
+      document.getElementById('status').textContent = '已解锁全部测量约束（保持当前体型）';
+    };
+    window.pinCurrentCategory = () => {
+      const specs = studioInfo.body.measurement_specs || [];
+      const list = bodyMeasCat === '__all__' ? specs : specs.filter(m => (m.category || 'Custom') === bodyMeasCat);
+      const allPinned = list.every(m => m.name in pinnedMeasurements);
+      for (const m of list) {
+        if (allPinned) delete pinnedMeasurements[m.name];
+        else pinnedMeasurements[m.name] = bodyMeasCache[m.name] ?? 0;
+      }
+      updatePinnedTray(); renderBodyMeasurements(); rebuildMeasurementVisuals();
+    };
+    window.resetSingleMeas = (name) => {
+      delete pinnedMeasurements[name];
+      const base = bodyMeasBase[name];
+      if (base !== undefined) onMeasSliderInput(name, base, true, false);
+      else { updatePinnedTray(); renderBodyMeasurements(); }
+    };
+    window.setFatMode = (mode) => {
+      bodyFatMode = mode;
+      document.getElementById('fat-mode-stable').classList.toggle('active', mode === 'stable');
+      document.getElementById('fat-mode-creator').classList.toggle('active', mode === 'creator');
+    };
+    window.refreshBodyRanges = () => {
+      const scH = document.getElementById('chk-scale-h').checked;
+      const unl = document.getElementById('chk-unlock-r').checked;
+      dispatchBinary('/api/body/measurements', {
+        targets: pinnedMeasurements, replace: true, steps: 1,
+        fat_mode: bodyFatMode, scale_by_height: scH, unlock_ranges: unl,
+      }, (meta) => { updateBodyMeasUI(meta); renderBodyMeasurements(); });
+    };
+    window.downloadBodyCSV = () => {
+      const scH = document.getElementById('chk-scale-h').checked;
+      const unl = document.getElementById('chk-unlock-r').checked;
+      window.open(`/api/body/measurements.csv?scale_by_height=${scH}&unlock=${unl}`, '_blank');
+    };
+
+    function updateBodyMeasUI(meta) {
+      if (!meta) return;
+      if (meta.variable_ranges) bodyVarRanges = meta.variable_ranges;
+      if (meta.fitted_measurements) bodyFittedCache = meta.fitted_measurements;
+      if (meta.sculpt_ext) { bodySculptExt = meta.sculpt_ext; syncBodySculptExtUI(); }
+      if (meta.pinned_targets) { pinnedMeasurements = Object.assign({}, meta.pinned_targets); updatePinnedTray(); }
+      const meas = meta.measurements;
+      if (!meas) return;
+      bodyMeasCache = meas;
+      const specs = studioInfo?.body?.measurement_specs || [];
+      for (const m of specs) {
+        const v = meas[m.name];
+        if (v === undefined) continue;
+        const slug = measSlug(m.name);
+        const sl = document.getElementById(`bms_${slug}`);
+        const vl = document.getElementById(`bmv_${slug}`);
+        if (sl && draggingMeasName !== m.name) {
+          const b = getMeasBounds(m);
+          sl.min = String(b.min); sl.max = String(b.max);
+          sl.value = v.toFixed(4);
+        }
+        if (vl && draggingMeasName !== m.name) vl.textContent = formatMeasVal(m, v);
+      }
+      renderActivePropertyInspector();
+      if (currentMode === 'body' && showMeasVis) rebuildMeasurementVisuals();
+      if (showBoneAxes) refreshBoneAxes();
+    }
+
+    let _measUndoPushed = false;
+    window.onMeasSliderInput = (name, rawVal, commit = false, autoPin = true) => {
+      const val = parseFloat(rawVal);
+      if (isNaN(val)) return;
+      draggingMeasName = commit ? null : name;
+      activeMeasName = name;
+      bodyMeasCache[name] = val;
+      // Humanoit Auto-Pin: editing ANY measurement automatically pins it so subsequent edits never drift it!
+      if (autoPin) {
+        const wasPinned = name in pinnedMeasurements;
+        pinnedMeasurements[name] = val;
+        if (!wasPinned) {
+          updatePinnedTray();
+          const row = document.querySelector(`#body-meas-grid .meas-row[data-meas="${name}"]`);
+          if (row) {
+            row.classList.add('pinned');
+            const pb = row.querySelector('.meas-pin');
+            if (pb) { pb.classList.add('pinned'); pb.textContent = '📌'; }
+          }
+        }
+      }
+      const spec = (studioInfo.body.measurement_specs || []).find(s => s.name === name);
+      const vl = document.getElementById(`bmv_${measSlug(name)}`);
+      if (vl && spec) vl.textContent = formatMeasVal(spec, val);
+
+      const targets = Object.assign({}, pinnedMeasurements);
+      if (autoPin || Object.keys(targets).length > 0) targets[name] = val;
+      const pushUndo = !_measUndoPushed;
+      if (!commit) _measUndoPushed = true; else _measUndoPushed = false;
+      const scH = document.getElementById('chk-scale-h').checked;
+      const unl = document.getElementById('chk-unlock-r').checked;
+
+      dispatchBinary('/api/body/measurements', {
+        targets, replace: true, steps: commit ? 3 : 2,
+        fat_mode: bodyFatMode, scale_by_height: scH, unlock_ranges: unl, push_undo: pushUndo,
+      }, (meta) => {
+        updateBodyMeasUI(meta);
+        if (commit && meta?.measurements && meta.measurements[name] !== undefined) {
+          const solved = meta.measurements[name];
+          if (name in pinnedMeasurements) pinnedMeasurements[name] = solved;
+          updatePinnedTray();
+          const errMm = spec && spec.kind !== 'semantic' ? ` (误差 ${(Math.abs(solved - val) * 1000).toFixed(1)} mm)` : '';
+          const label = name === 'Upper Arm Length' && Math.abs(solved - val) > 0.001 ? '未达到目标，已锁定实际长度' : '已锁定并收敛';
+          document.getElementById('status').textContent = `📌 ${label}：${name}=${spec ? formatMeasVal(spec, solved) : solved.toFixed(3)}${errMm}`;
+        }
+      });
+    };
+
+    function openInlineMeasInput(m, valSpan) {
+      const cur = bodyMeasCache[m.name] ?? 0;
+      const isSem = m.kind === 'semantic';
+      const inp = document.createElement('input');
+      inp.type = 'number'; inp.className = 'inline-num';
+      inp.step = isSem ? '0.01' : '0.1';
+      inp.value = isSem ? cur.toFixed(2) : (cur * 100).toFixed(1);
+      inp.title = isSem ? '输入 0~1 回车确认并 Pin' : '输入厘米 (cm) 回车确认并 Pin';
+      valSpan.replaceWith(inp);
+      inp.focus(); inp.select();
+      const finish = (commit) => {
+        if (commit) {
+          const num = parseFloat(inp.value);
+          if (!isNaN(num)) onMeasSliderInput(m.name, isSem ? num : num / 100.0, true, true);
+        }
+        renderBodyMeasurements();
+      };
+      inp.onkeydown = (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); };
+      inp.onblur = () => finish(true);
+    }
+
+    window.renderBodyMeasCats = () => {
+      const host = document.getElementById('body-meas-cats');
+      const cats = [
+        ['Global', 'Global'], ['Torso', '躯干 Torso'], ['Arms', '手臂'],
+        ['Legs', '腿部'], ['Neck & Hands', '颈/手'], ['__all__', '全部']
+      ];
+      host.innerHTML = cats.map(([k, lbl]) =>
+        `<span class="cat-pill${bodyMeasCat === k ? ' active' : ''}" onclick="setBodyMeasCat('${k}')">${lbl}</span>`
+      ).join('');
+    };
+    window.setBodyMeasCat = (cat) => { bodyMeasCat = cat; renderBodyMeasCats(); renderBodyMeasurements(); rebuildMeasurementVisuals(); };
+
+    window.renderBodyMeasurements = () => {
+      const bm = document.getElementById('body-meas-grid');
+      if (!bm || !studioInfo?.body) return;
+      bm.innerHTML = '';
+      const specs = studioInfo.body.measurement_specs || [];
+      const filtered = bodyMeasCat === '__all__' ? specs : specs.filter(m => (m.category || 'Custom') === bodyMeasCat);
+      for (const m of filtered) {
+        const val = bodyMeasCache[m.name] !== undefined ? bodyMeasCache[m.name] : (studioInfo.body.measurements[m.name] || 0);
+        const b = getMeasBounds(m);
+        const slug = measSlug(m.name);
+        const isPin = m.name in pinnedMeasurements;
+        const isAct = m.name === (draggingMeasName || activeMeasName);
+        const row = document.createElement('div');
+        row.className = `meas-row${isPin ? ' pinned' : ''}${isAct ? ' active' : ''}`;
+        row.dataset.meas = m.name;
+        row.onmouseenter = () => setActiveMeas(m.name);
+
+        const pinBtn = document.createElement('button');
+        pinBtn.className = `meas-pin${isPin ? ' pinned' : ''}`;
+        pinBtn.title = isPin ? '已锁定（点击解锁）' : '点击锁定此测量';
+        pinBtn.textContent = isPin ? '📌' : '○';
+        pinBtn.onclick = (e) => { e.stopPropagation(); toggleMeasPin(m.name); };
+
+        const lbl = document.createElement('span');
+        lbl.className = 'meas-lbl';
+        lbl.title = `${m.name} | 双击恢复默认`;
+        lbl.innerHTML = `<span class="meas-kind">${measKindIcon(m.kind)}</span>${m.name}`;
+        lbl.ondblclick = () => resetSingleMeas(m.name);
+
+        const slider = document.createElement('input');
+        slider.id = `bms_${slug}`; slider.type = 'range';
+        slider.min = String(b.min); slider.max = String(b.max); slider.step = String(b.step);
+        slider.value = val.toFixed(4);
+        slider.onpointerdown = (e) => {
+          slider.step = e.shiftKey ? String(b.step * 0.2) : String(b.step);
+          draggingMeasName = m.name; _measUndoPushed = false; setActiveMeas(m.name);
+        };
+        slider.oninput = () => onMeasSliderInput(m.name, slider.value, false, true);
+        slider.onchange = () => { slider.step = String(b.step); onMeasSliderInput(m.name, slider.value, true, true); };
+
+        const valSpan = document.createElement('span');
+        valSpan.id = `bmv_${slug}`; valSpan.className = 'meas-val';
+        valSpan.title = '点击直接输入精确数值';
+        valSpan.textContent = formatMeasVal(m, val);
+        valSpan.onclick = (e) => { e.stopPropagation(); openInlineMeasInput(m, valSpan); };
+
+        row.appendChild(pinBtn); row.appendChild(lbl); row.appendChild(slider); row.appendChild(valSpan);
+        bm.appendChild(row);
+      }
+      updatePinnedTray();
+    };
+
+    // ==================== BODY PROPORTIONS, BREASTS/GLUTES & AIST SURVEY ====================
+    const BODY_PROP_SPEC = [
+      ['head_scale', '头比例 Head'], ['neck_length', '颈长 Neck'], ['shoulder_width', '肩宽 Shoulders'],
+      ['torso_length', '躯干长 Torso'], ['arm_length', '臂长 Arms'], ['leg_length', '腿长 Legs'],
+      ['hand_scale', '手大小 Hands'], ['foot_scale', '脚大小 Feet'],
+    ];
+    const BODY_BG_SPEC = [
+      ['breast_size', '胸部大小 Size', true], ['breast_lift', '胸部挺拔 Lift', true],
+      ['breast_fullness', '胸部饱满 Full', true], ['breast_separation', '胸距 Spread', false],
+      ['glute_fullness', '臀部饱满 Glute', true], ['glute_lift', '臀部上提 Lift', true],
+    ];
+    function buildBodySculptExtUI() {
+      const pd = document.getElementById('body-props-sliders');
+      pd.innerHTML = BODY_PROP_SPEC.map(([k, lbl]) => `
+        <div class="slider-row">
+          <span ondblclick="setBodyExtSingle('${k}',0)" title="双击重置">${lbl}</span>
+          <input id="bext_${k}" type="range" min="-1" max="1" step="0.02" value="0" oninput="pushBodyExtSlider('${k}',this.value)" />
+          <span class="slider-val" id="bextv_${k}">0%</span>
+        </div>`).join('');
+      const bg = document.getElementById('body-bg-sliders');
+      bg.innerHTML = BODY_BG_SPEC.map(([k, lbl]) => `
+        <div class="slider-row">
+          <span ondblclick="setBodyExtSingle('${k}',0)" title="双击重置">${lbl}</span>
+          <input id="bext_${k}" type="range" min="-1" max="1" step="0.02" value="0" oninput="pushBodyExtSlider('${k}',this.value)" />
+          <span class="slider-val" id="bextv_${k}">0%</span>
+        </div>`).join('');
+    }
+    function syncBodySculptExtUI() {
+      for (const [k] of BODY_PROP_SPEC) {
+        const v = bodySculptExt[k] || 0;
+        const el = document.getElementById(`bext_${k}`), vl = document.getElementById(`bextv_${k}`);
+        if (el) el.value = v; if (vl) vl.textContent = `${Math.round(v * 100)}%`;
+      }
+      for (const [k, , paired] of BODY_BG_SPEC) {
+        const v = paired ? (bgSide === 'r' ? (bodySculptExt[`${k}_r`] || 0) : (bodySculptExt[`${k}_l`] || 0)) : (bodySculptExt[k] || 0);
+        const el = document.getElementById(`bext_${k}`), vl = document.getElementById(`bextv_${k}`);
+        if (el) el.value = v; if (vl) vl.textContent = `${Math.round(v * 100)}%`;
+      }
+    }
+    window.setBgSide = (side) => {
+      bgSide = side;
+      for (const s of ['both', 'l', 'r']) document.getElementById(`bg-side-${s}`).classList.toggle('active', s === side);
+      syncBodySculptExtUI();
+    };
+    window.pushBodyExtSlider = (key, rawVal) => {
+      const v = parseFloat(rawVal);
+      const vl = document.getElementById(`bextv_${key}`);
+      if (vl) vl.textContent = `${Math.round(v * 100)}%`;
+      const bgDef = BODY_BG_SPEC.find(x => x[0] === key);
+      const values = {};
+      if (bgDef && bgDef[2]) {
+        if (bgSide === 'both' || bgSide === 'l') values[`${key}_l`] = v;
+        if (bgSide === 'both' || bgSide === 'r') values[`${key}_r`] = v;
+      } else values[key] = v;
+      dispatchBinary('/api/body/sculpt_ext', {
+        values, scale_by_height: document.getElementById('chk-scale-h').checked, unlock_ranges: document.getElementById('chk-unlock-r').checked,
+      }, updateBodyMeasUI);
+    };
+    window.setBodyExtSingle = (key, v) => {
+      const el = document.getElementById(`bext_${key}`); if (el) el.value = String(v);
+      pushBodyExtSlider(key, v);
+    };
+    window.resetBodySculptExt = (group) => {
+      const values = {};
+      if (group === 'props') { for (const [k] of BODY_PROP_SPEC) values[k] = 0; }
+      else { for (const [k, , p] of BODY_BG_SPEC) { if (p) { values[`${k}_l`] = 0; values[`${k}_r`] = 0; } else values[k] = 0; } }
+      dispatchBinary('/api/body/sculpt_ext', { values, push_undo: true }, updateBodyMeasUI);
+    };
+    window.refreshAistSurvey = async () => {
+      try {
+        const d = await (await fetch('/api/body/survey')).json();
+        const s = d.aist_survey || {};
+        const labels = {
+          Stature_mm: '身高 Stature (mm)', Heads_Tall: '头身比 Heads Tall', WHR_Waist_Hip: '腰臀比 WHR',
+          Chest_Taut_mm: '胸围凸包 (mm)', Waist_Taut_mm: '腰围凸包 (mm)', Hip_Taut_mm: '臀围凸包 (mm)',
+          Waist_Breadth_mm: '腰宽 Breadth (mm)', Waist_Depth_mm: '腰厚 Depth (mm)',
+          Acromial_Breadth_mm: '肩峰宽 (mm)', Trochanter_Height_mm: '大转子高 (mm)', Knee_Height_mm: '膝高 (mm)',
+        };
+        document.getElementById('aist-survey-grid').innerHTML = Object.entries(labels).map(([k, l]) =>
+          `<span class="k">${l}</span><span class="v">${s[k] !== undefined ? s[k] : '--'}</span>`
+        ).join('');
+      } catch (e) {}
+    };
+
+    // ==================== 3-WAY CIRCULAR PRESET BLEND PAD (BODY & FACE) ====================
+    const blendCanvas = document.getElementById('blend-canvas');
+    const bCtx = blendCanvas.getContext('2d');
+    function drawBlendPad() {
+      const W = blendCanvas.width, H = blendCanvas.height, cx = W/2, cy = H/2, R = W/2 - 14;
+      bCtx.clearRect(0, 0, W, H);
+      // Concentric rings
+      for (const f of [1.0, 0.66, 0.33]) {
+        bCtx.beginPath(); bCtx.arc(cx, cy, R * f, 0, Math.PI * 2);
+        bCtx.strokeStyle = f === 1 ? '#3b517a' : '#22304b'; bCtx.lineWidth = 1; bCtx.stroke();
+      }
+      // 3 sector spokes at 0, 120, 240 deg from top
+      const donors = currentMode === 'body' ? ['Petite', 'Athletic', 'Curvy'] : ['Soft', 'Angular', 'Broad'];
+      const pts = [
+        [cx, cy - R],
+        [cx + R * Math.sqrt(0.75), cy + R * 0.5],
+        [cx - R * Math.sqrt(0.75), cy + R * 0.5],
+      ];
+      const cols = ['#38bdf8', '#10b981', '#f59e0b'];
+      pts.forEach((p, i) => {
+        bCtx.beginPath(); bCtx.moveTo(cx, cy); bCtx.lineTo(p[0], p[1]);
+        bCtx.strokeStyle = '#263552'; bCtx.stroke();
+        bCtx.beginPath(); bCtx.arc(p[0], p[1], 5, 0, Math.PI * 2);
+        bCtx.fillStyle = cols[i]; bCtx.fill();
+        bCtx.fillStyle = '#dbeafe'; bCtx.font = 'bold 10px sans-serif'; bCtx.textAlign = 'center';
+        const lx = cx + (p[0] - cx) * 0.72;
+        const ly = i === 0 ? 10 : p[1] + 11;
+        bCtx.fillText(donors[i], lx, ly);
+      });
+      // Active cursor puck
+      const px = cx + blendDot.x * R, py = cy + blendDot.y * R;
+      bCtx.beginPath(); bCtx.moveTo(cx, cy); bCtx.lineTo(px, py); bCtx.strokeStyle = '#fbbf24'; bCtx.lineWidth = 1.5; bCtx.stroke();
+      bCtx.beginPath(); bCtx.arc(px, py, 6.5, 0, Math.PI * 2);
+      bCtx.fillStyle = '#fbbf24'; bCtx.fill(); bCtx.strokeStyle = '#fff'; bCtx.lineWidth = 1.5; bCtx.stroke();
+    }
+    let blendDragging = false;
+    function handleBlendPointer(e, pushUndo = false) {
+      const rect = blendCanvas.getBoundingClientRect();
+      const R = rect.width / 2 - 14;
+      let nx = (e.clientX - rect.left - rect.width / 2) / R;
+      let ny = (e.clientY - rect.top - rect.height / 2) / R;
+      applyBlend(nx, ny, pushUndo);
+    }
+    function applyBlend(nx, ny, pushUndo) {
+      const len = Math.hypot(nx, ny);
+      if (len > 1) { nx /= len; ny /= len; }
+      blendDot = { x: nx, y: ny }; drawBlendPad();
+      if (currentMode === 'body') {
+        const reg = blendScope === 'whole' ? 'whole' : (document.getElementById('body-region-sel')?.value || 'spine_03');
+        const attr = blendScope === 'whole' ? 'both' : document.getElementById('battr-skeleton').classList.contains('active') ? 'skeleton' : (document.getElementById('battr-shape').classList.contains('active') ? 'shape' : 'both');
+        dispatchBinary('/api/body/blend_circle', { x: nx, y: ny, region: reg, attribute: attr, symmetric: regionSymmetric(), push_undo: pushUndo }, (meta) => {
+          updateBodyMeasUI(meta);
+          if (meta?.weights) document.getElementById('blend-weights-txt').textContent = `Petite ${Math.round(meta.weights[0]*100)}% · Athletic ${Math.round(meta.weights[1]*100)}% · Curvy ${Math.round(meta.weights[2]*100)}%`;
+        });
+      } else if (currentMode === 'face') {
+        const patch = blendScope === 'whole' ? 'global' : (document.getElementById('face-patch-sel')?.value || 'global');
+        dispatchBinary('/api/face/blend_circle', { x: nx, y: ny, patch_name: patch, blend_mode: faceBlendMode, symmetric: regionSymmetric(), push_undo: pushUndo }, (meta) => {
+          if (meta?.landmarks) { faceLandmarks = meta.landmarks; renderFaceMarkers2D(); }
+          if (meta?.weights) document.getElementById('blend-weights-txt').textContent = `Soft ${Math.round(meta.weights[0]*100)}% · Angular ${Math.round(meta.weights[1]*100)}% · Broad ${Math.round(meta.weights[2]*100)}%`;
+        });
+      }
+    }
+    blendCanvas.onpointerdown = (e) => { blendDragging = true; blendCanvas.setPointerCapture(e.pointerId); handleBlendPointer(e, true); };
+    blendCanvas.onpointermove = (e) => { if (blendDragging) handleBlendPointer(e, false); };
+    blendCanvas.onpointerup = () => { blendDragging = false; };
+    window.resetBlendPad = () => applyBlend(0, 0, true);
+    window.setBlendScope = (sc) => {
+      blendScope = sc;
+      document.getElementById('bscope-whole').classList.toggle('active', sc === 'whole');
+      document.getElementById('bscope-local').classList.toggle('active', sc === 'local');
+      blendDot = { x: 0, y: 0 }; drawBlendPad();
+      document.getElementById('blend-weights-txt').textContent = sc === 'local' ? '混合目标 · ' + regionLabel(selectedRegion()) : '拖动圆盘实时混合 3 套原型';
+    };
+    window.setFaceBlendMode = (m) => { faceBlendMode = m; for (const k of ['both','features','proportions']) document.getElementById(`fblend-${k}`).classList.toggle('active', k===m); };
+
+    // ==================== FACE 3D MARKERS DIRECT DRAG (SCREEN + SHIFT DEPTH + ALT PIN) ====================
+    window.setFaceDragMode = (mode) => {
+      faceDragMode = mode;
+      document.getElementById('fdrag-sculpt').classList.toggle('active', mode === 'sculpt');
+      document.getElementById('fdrag-precision').classList.toggle('active', mode === 'precision');
+    };
+    window.toggleFacePin = async (lmId) => {
+      const sym = document.getElementById('face-marker-sym').checked;
+      const d = await (await fetch('/api/face/landmark_pin', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ landmark_id: lmId, symmetric: sym }) })).json();
+      if (d.landmarks) faceLandmarks = d.landmarks;
+      document.getElementById('marker-tooltip').style.display = 'none';
+      renderFaceMarkers2D(); renderActivePropertyInspector();
+      document.getElementById('status').textContent = `关键点 ${lmId} 锁定状态已切换（共 ${d.pinned.length} 处 📌）`;
+    };
+    window.pushFaceSmooth = (v) => {
+      dispatchBinary('/api/face/smooth', { strength: parseFloat(v), push_undo: true }, (meta) => {
+        if (meta?.landmarks) { faceLandmarks = meta.landmarks; renderFaceMarkers2D(); }
+      });
+    };
+    window.clearFacePrecision = () => {
+      document.getElementById('face-smooth-str').value = '0'; document.getElementById('face-smooth-str-v').textContent = '0%';
+      dispatchBinary('/api/face/clear_precision', {}, (meta) => {
+        if (meta?.landmarks) { faceLandmarks = meta.landmarks; renderFaceMarkers2D(); }
+      });
+    };
+
+    const _vTmp = new THREE.Vector3(), _nTmp = new THREE.Vector3(), _camDir = new THREE.Vector3();
+    function renderFaceMarkers2D() {
+      const host = document.getElementById('face-markers-layer');
+      if (!host) return;
+      const show = currentMode === 'face' && faceSub === 'sculpt' && !controlFinderActive && document.getElementById('face-marker-show')?.checked;
+      if (!show || !faceLandmarks.length) {
+        if (host.childElementCount) host.replaceChildren();
+        document.getElementById('marker-tooltip').style.display = 'none';
+        return;
+      }
+      const W = container.clientWidth, H = container.clientHeight;
+      if (host.children.length !== faceLandmarks.length) {
+        host.innerHTML = '';
+        for (const lm of faceLandmarks) {
+          const el = document.createElement('div');
+          el.className = 'fmarker'; el.dataset.id = lm.id;
+          el.onpointerenter = () => {
+            activeMarkerId = lm.id; renderActivePropertyInspector();
+            const tt = document.getElementById('marker-tooltip');
+            tt.textContent = `${lm.label} (${lm.patch_name})${el.classList.contains('pinned') ? ' · 📌 已钉住' : ' · 拖拽变形 / Shift深度 / Alt钉住'}`;
+            tt.style.display = 'block';
+          };
+          el.onpointerleave = () => { if (!draggingMarker) document.getElementById('marker-tooltip').style.display = 'none'; };
+          el.onpointerdown = (e) => {
+            e.stopPropagation();
+            if (e.altKey) { toggleFacePin(lm.id); return; }
+            controls.enabled = false;
+            draggingMarker = { id: lm.id, lastX: e.clientX, lastY: e.clientY, undoPushed: false };
+            el.classList.add('dragging');
+            el.setPointerCapture(e.pointerId);
+          };
+          el.onpointermove = (e) => {
+            const tt = document.getElementById('marker-tooltip');
+            const rect = container.getBoundingClientRect();
+            tt.style.left = `${e.clientX - rect.left + 12}px`; tt.style.top = `${e.clientY - rect.top - 16}px`;
+            if (!draggingMarker || draggingMarker.id !== lm.id) return;
+            const dxPx = e.clientX - draggingMarker.lastX, dyPx = e.clientY - draggingMarker.lastY;
+            draggingMarker.lastX = e.clientX; draggingMarker.lastY = e.clientY;
+            if (Math.hypot(dxPx, dyPx) < 0.5) return;
+            // Convert pixel drag into 3D head-space delta (Shift redirects onto depth Z!)
+            const scaleM = 0.00028; // ~0.28 mm per pixel -> smooth industrial precision!
+            let d3;
+            if (e.shiftKey) {
+              const sgn = Math.abs(dxPx) >= Math.abs(dyPx) ? Math.sign(dxPx) : -Math.sign(dyPx);
+              d3 = [0, 0, Math.hypot(dxPx, dyPx) * scaleM * sgn];
+            } else {
+              const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+              const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+              const vec = right.multiplyScalar(dxPx * scaleM).add(up.multiplyScalar(-dyPx * scaleM));
+              d3 = [vec.x, vec.y, vec.z];
+            }
+            const pushUndo = !draggingMarker.undoPushed; draggingMarker.undoPushed = true;
+            const sym = document.getElementById('face-marker-sym').checked;
+            const lam = parseFloat(document.getElementById('face-sculpt-lam').value);
+            const rad = parseFloat(document.getElementById('face-rbf-rad').value);
+            dispatchBinary('/api/face/landmark_drag', {
+              landmark_id: lm.id, delta_xyz: d3, mode: faceDragMode,
+              symmetric: sym, regularization: lam, radius_mm: rad, push_undo: pushUndo,
+            }, (meta) => {
+              if (meta?.landmarks) { faceLandmarks = meta.landmarks; renderFaceMarkers2D(); }
+            });
+          };
+          el.onpointerup = () => {
+            if (draggingMarker && draggingMarker.id === lm.id) {
+              draggingMarker = null; controls.enabled = true; el.classList.remove('dragging');
+              document.getElementById('marker-tooltip').style.display = 'none';
+            }
+          };
+          host.appendChild(el);
+        }
+      }
+      for (let i = 0; i < faceLandmarks.length; i++) {
+        const lm = faceLandmarks[i], el = host.children[i];
+        _vTmp.set(lm.pos[0], lm.pos[1], lm.pos[2]);
+        _nTmp.set(lm.normal[0], lm.normal[1], lm.normal[2]);
+        _camDir.copy(camera.position).sub(_vTmp).normalize();
+        const front = _nTmp.dot(_camDir) > -0.08;
+        _projVec.copy(_vTmp).project(camera);
+        if (!front || _projVec.z > 1.0) { el.style.display = 'none'; continue; }
+        el.style.display = 'block';
+        el.style.left = `${((_projVec.x * 0.5 + 0.5) * W).toFixed(1)}px`;
+        el.style.top = `${((-_projVec.y * 0.5 + 0.5) * H).toFixed(1)}px`;
+        el.classList.toggle('pinned', !!lm.pinned);
+      }
+    }
+
+    // ==================== INTERACTIVE 2D GAZE PAD & REAL-TIME HUMANOIT EYE MOTION ====================
+    const gazeCanvas = document.getElementById('gaze-canvas');
+    const gCtx = gazeCanvas.getContext('2d');
+    function drawGazePad() {
+      const W = gazeCanvas.width, H = gazeCanvas.height, cx = W/2, cy = H/2;
+      gCtx.clearRect(0, 0, W, H);
+      gCtx.strokeStyle = '#253450'; gCtx.lineWidth = 1;
+      gCtx.beginPath(); gCtx.moveTo(cx, 6); gCtx.lineTo(cx, H - 6); gCtx.moveTo(6, cy); gCtx.lineTo(W - 6, cy); gCtx.stroke();
+      gCtx.beginPath(); gCtx.ellipse(cx, cy, W*0.42, H*0.40, 0, 0, Math.PI*2); gCtx.stroke();
+      const px = cx + gazeTarget.x * (W * 0.42), py = cy - gazeTarget.y * (H * 0.40);
+      gCtx.beginPath(); gCtx.arc(px, py, 6, 0, Math.PI * 2);
+      gCtx.fillStyle = '#38bdf8'; gCtx.fill(); gCtx.strokeStyle = '#fff'; gCtx.lineWidth = 1.5; gCtx.stroke();
+      document.getElementById('gaze-txt').textContent = `Gaze X: ${gazeTarget.x.toFixed(2)} · Y: ${gazeTarget.y.toFixed(2)}`;
+    }
+    function applyEyeChannelsToCurves(gx, gy, blink) {
+      // Exact port of Humanoit `src/portrait/eye-motion.js -> eyeChannels`
+      const b = Math.min(1, Math.max(0, blink));
+      const open = 1.0 - b;
+      const yEff = gy - 0.055 * b;
+      const xEff = gx * open;
+      faceCurvesState['CTRL_eyeLookOutLeft']  = Math.max(0, xEff);
+      faceCurvesState['CTRL_eyeLookInRight']  = Math.max(0, xEff);
+      faceCurvesState['CTRL_eyeLookInLeft']   = Math.max(0, -xEff);
+      faceCurvesState['CTRL_eyeLookOutRight'] = Math.max(0, -xEff);
+      faceCurvesState['CTRL_eyeLookUpLeft']   = Math.max(0, yEff * open);
+      faceCurvesState['CTRL_eyeLookUpRight']  = Math.max(0, yEff * open);
+      faceCurvesState['CTRL_eyeLookDownLeft'] = Math.max(0, -yEff * open);
+      faceCurvesState['CTRL_eyeLookDownRight']= Math.max(0, -yEff * open);
+      if (eyeMotionMode !== 'off') {
+        faceCurvesState['CTRL_eyeBlinkLeft'] = b;
+        faceCurvesState['CTRL_eyeBlinkRight'] = b;
+        const sq = b * 0.14;
+        faceCurvesState['CTRL_eyeSquintLeft'] = sq;
+        faceCurvesState['CTRL_eyeSquintRight'] = sq;
+        faceCurvesState['CTRL_cheekSquintLeft'] = b * 0.10;
+        faceCurvesState['CTRL_cheekSquintRight'] = b * 0.10;
+      }
+      pushFaceCurves();
+    }
+    let gazeDragging = false;
+    function handleGazePointer(e) {
+      const rect = gazeCanvas.getBoundingClientRect();
+      gazeTarget.x = Math.max(-1, Math.min(1, (e.clientX - rect.left - rect.width/2) / (rect.width * 0.42)));
+      gazeTarget.y = Math.max(-1, Math.min(1, -(e.clientY - rect.top - rect.height/2) / (rect.height * 0.40)));
+      drawGazePad();
+      if (faceSub !== 'animate') switchFaceSub('animate');
+      applyEyeChannelsToCurves(gazeTarget.x, gazeTarget.y, 0);
+    }
+    gazeCanvas.onpointerdown = (e) => { gazeDragging = true; gazeCanvas.setPointerCapture(e.pointerId); handleGazePointer(e); };
+    gazeCanvas.onpointermove = (e) => { if (gazeDragging) handleGazePointer(e); };
+    gazeCanvas.onpointerup = () => { gazeDragging = false; };
+    window.centerGaze = () => { gazeTarget = { x: 0, y: 0 }; drawGazePad(); applyEyeChannelsToCurves(0, 0, 0); };
+
+    function stopEyeMotion() {
+      eyeMotionMode = 'off';
+      if (eyeMotionRAF) { cancelAnimationFrame(eyeMotionRAF); eyeMotionRAF = null; }
+      for (const m of ['off', 'idle', 'cursor']) document.getElementById(`eye-mode-${m}`)?.classList.toggle('active', m === 'off');
+    }
+    window.setEyeMotionMode = (mode) => {
+      stopEyeMotion();
+      eyeMotionMode = mode;
+      for (const m of ['off', 'idle', 'cursor']) document.getElementById(`eye-mode-${m}`)?.classList.toggle('active', m === mode);
+      if (mode === 'off') return;
+      if (faceSub !== 'animate') switchFaceSub('animate');
+      let lastT = performance.now();
+      function tick(now) {
+        if (eyeMotionMode === 'off' || currentMode !== 'face') return;
+        const dt = Math.min(0.05, (now - lastT) * 0.001); lastT = now;
+        const t = now * 0.001;
+        // 1) Target selection: Follow cursor OR natural idle off-axis glances
+        if (eyeMotionMode === 'cursor') {
+          eyeState.tx = cursorGaze.x; eyeState.ty = cursorGaze.y;
+        } else if (t >= eyeState.nextGlance) {
+          const isGlance = Math.random() < 0.45;
+          eyeState.tx = isGlance ? (Math.random() * 2 - 1) * 0.36 : (Math.random() * 2 - 1) * 0.06;
+          eyeState.ty = isGlance ? (-0.18 + Math.random() * 0.30) : (Math.random() * 2 - 1) * 0.04;
+          eyeState.nextGlance = t + (isGlance ? 0.55 + Math.random() * 0.75 : 1.1 + Math.random() * 1.8);
+        }
+        // 2) Smooth exponential pursuit + micro-saccades + dual-freq ocular tremor
+        const k = 1 - Math.exp(-14 * dt);
+        eyeState.x += (eyeState.tx - eyeState.x) * k;
+        eyeState.y += (eyeState.ty - eyeState.y) * k;
+        if (t >= eyeState.nextMicro) {
+          eyeState.mx = (Math.random() * 2 - 1) * 0.016; eyeState.my = (Math.random() * 2 - 1) * 0.012;
+          eyeState.nextMicro = t + 0.30 + Math.random() * 0.75;
+        }
+        const mDec = Math.exp(-2.6 * dt); eyeState.mx *= mDec; eyeState.my *= mDec;
+        const tremor = 0.0037 * Math.sin(3.2 * t) + 0.0022 * Math.sin(6.7 * t);
+        // 3) Asymmetric stochastic blink envelope (fast close 0.098s -> contact 0.131s -> slow release 0.39s)
+        let blink = 0;
+        if (eyeState.blinkT >= 0) {
+          eyeState.blinkT += dt;
+          const bt = eyeState.blinkT;
+          if (bt < 0.098) blink = (bt / 0.098) * (bt / 0.098);
+          else if (bt < 0.131) blink = 1.0;
+          else if (bt < 0.39) { const u = (bt - 0.131) / 0.259; blink = Math.pow(1 - u, 2.2); }
+          else { eyeState.blinkT = -1; eyeState.nextBlink = t + (eyeState.doublePending ? 0.14 : 1.8 + Math.random() * 4.0); eyeState.doublePending = false; }
+          blink *= eyeState.blinkAmp;
+        } else if (t >= eyeState.nextBlink) {
+          eyeState.blinkT = 0; eyeState.blinkAmp = Math.random() < 0.13 ? 0.65 : 1.0; eyeState.doublePending = Math.random() < 0.11;
+        }
+        gazeTarget.x = Math.max(-1, Math.min(1, eyeState.x + eyeState.mx + tremor));
+        gazeTarget.y = Math.max(-1, Math.min(1, eyeState.y + eyeState.my));
+        drawGazePad();
+        if (now - eyeState.lastSend > 32) { // ~30 Hz smooth binary updates
+          eyeState.lastSend = now;
+          applyEyeChannelsToCurves(gazeTarget.x, gazeTarget.y, blink);
+        }
+        eyeMotionRAF = requestAnimationFrame(tick);
+      }
+      eyeMotionRAF = requestAnimationFrame(tick);
+    };
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (eyeMotionMode !== 'cursor' || e.buttons !== 0) return;
+      const r = renderer.domElement.getBoundingClientRect();
+      cursorGaze.x = Math.max(-0.68, Math.min(0.68, ((e.clientX - r.left) / r.width * 2 - 1) * 0.72));
+      cursorGaze.y = Math.max(-0.48, Math.min(0.48, -((e.clientY - r.top) / r.height * 2 - 1) * 0.52));
+    });
+
+    // ==================== CONTROL FINDER (`I` KEY RAYCAST -> REGION & MEASUREMENTS) ====================
+    window.toggleControlFinder = (force) => {
+      controlFinderActive = force !== undefined ? force : !controlFinderActive;
+      document.getElementById('chip-finder').classList.toggle('active', controlFinderActive);
+      document.getElementById('finder-banner').style.display = controlFinderActive ? 'block' : 'none';
+      renderer.domElement.style.cursor = controlFinderActive ? 'crosshair' : 'default';
+    };
+    let faceRegionTool = 'move';
+    const tools = document.getElementById('face-region-tools');
+    tools.onclick = (e) => {
+      if (!e.target.dataset.tool) return;
+      faceRegionTool = e.target.dataset.tool;
+      for (const btn of tools.children) btn.classList.toggle('active', btn === e.target);
+    };
+    function pickRegion(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(2 * (e.clientX - rect.left) / rect.width - 1, 1 - 2 * (e.clientY - rect.top) / rect.height);
+      raycaster.setFromCamera(ndc, camera);
+      const hit = raycaster.intersectObject(meshObj, false)[0];
+      if (!hit?.face) return;
+      const pos = meshObj.geometry.attributes.position;
+      const { a, b, c } = hit.face;
+      const dist = i => new THREE.Vector3().fromBufferAttribute(pos, i).distanceToSquared(hit.point);
+      const index = [a,b,c].sort((i,j) => dist(i) - dist(j))[0];
+      const info = studioInfo[currentMode];
+      const name = Object.keys(info.regions || info.patches)[info.vertex_regions?.[index]];
+      return { index, name, point: hit.point };
+    }
+    const canvas = renderer.domElement;
+    let regionDrag = null;
+    canvas.addEventListener('pointerdown', async (e) => {
+      if ((!controlFinderActive && !inRegionPanel()) || !meshObj || e.button !== 0 || !e.isPrimary) return;
+      const hit = pickRegion(e);
+      if (!hit) return;
+      if (controlFinderActive && currentMode === 'body' && !inRegionPanel()) {
+        toggleControlFinder(false);
+        const info = await (await fetch('/api/body/pick_region/' + hit.index)).json();
+        if (currentMode !== 'body') return;
+        const spec = (studioInfo.body.measurement_specs || []).find(m => m.name === info.measurements[0]);
+        if (spec) {
+          document.getElementById('body-region-sel').value = info.region;
+          displayRegion();
+          setBodyMeasCat(spec.category || '__all__'); setActiveMeas(spec.name); switchBodySub('params');
+        } else selectEditRegion(info.region);
+        return;
+      }
+      if (!hit.name) return;
+      e.stopImmediatePropagation();
+      toggleControlFinder(false);
+      selectEditRegion(hit.name);
+      const depth = -hit.point.clone().applyMatrix4(camera.matrixWorldInverse).z;
+      regionDrag = {
+        x: e.clientX, y: e.clientY, first: true, id: e.pointerId, mode: currentMode, name: hit.name,
+        base: studioInfo[currentMode].region_controls[hit.name],
+        tool: currentMode === 'body' ? 'blend' : faceRegionTool,
+        units: 2 * depth * Math.tan(camera.fov * Math.PI / 360) / canvas.clientHeight
+      };
+      canvas.setPointerCapture(e.pointerId);
+    }, true);
+    canvas.addEventListener('pointermove', (e) => {
+      const d = regionDrag;
+      if (!d || d.id !== e.pointerId || d.mode !== currentMode || !inRegionPanel() || selectedRegion() !== d.name) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (d.first && Math.hypot(dx,dy) < 3) return;
+      const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
+      if (d.tool === 'blend') {
+        applyBlend(dx / 95, dy / 95, d.first);
+      } else if (d.tool === 'scale') {
+        editFacePatch({ scale: Math.max(0.8, Math.min(1.25, d.base.scale - dy / 300)) }, d.first, true);
+      } else if (d.tool === 'rotate') {
+        const delta = e.shiftKey ? [0, 0, dx] : [dy, dx, 0];
+        editFacePatch({ rotation_deg: d.base.rotation_deg.map((v, i) => clamp(v + delta[i] / 4, 25)) }, d.first, true);
+      } else {
+        const delta = e.shiftKey ? [0, 0, -dy] : new THREE.Vector3(dx, -dy, 0).applyQuaternion(camera.quaternion).toArray();
+        editFacePatch({ translation: d.base.translation.map((v, i) => clamp(v + delta[i] * d.units, 0.018)) }, d.first, true);
+      }
+      d.first = false;
+    });
+    canvas.addEventListener('lostpointercapture', () => { regionDrag = null; });
+
+    window.triggerUndo = () => {
+      if (currentMode === 'body') {
+        dispatchBinary('/api/body/undo', {}, (meta) => {
+          updateBodyMeasUI(meta); renderBodyMeasurements();
+          document.getElementById('status').textContent = meta?.undone ? '↩ 已撤销上一步 Body 编辑' : '没有可撤销的 Body 历史';
+        });
+      } else if (currentMode === 'face') {
+        dispatchBinary('/api/face/undo', {}, (meta) => {
+          if (meta?.landmarks) { faceLandmarks = meta.landmarks; renderFaceMarkers2D(); }
+          document.getElementById('status').textContent = meta?.undone ? '↩ 已撤销上一步 Face 编辑' : '没有可撤销的 Face 历史';
+        });
+      }
+    };
+    window.addEventListener('keydown', (e) => {
+      if (e.target.matches('input:not([type=range]):not([type=checkbox]), textarea')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); triggerUndo(); return; }
+      if (e.target.matches('input, select')) return;
+      if (e.key === '1') setCameraPreset(e.shiftKey ? 'back' : 'front');
+      else if (e.key === '3') setCameraPreset(e.shiftKey ? 'side_r' : 'side');
+      else if (e.key === '7') setCameraPreset('top');
+      else if (e.key.toLowerCase() === 'f') setCameraPreset('frame');
+      else if (e.key.toLowerCase() === 'i' && currentMode !== 'creature') toggleControlFinder();
+      else if (e.key === 'Escape') {
+        if (controlFinderActive) toggleControlFinder(false);
+        if (draggingMarker) { draggingMarker = null; controls.enabled = true; triggerUndo(); }
+      }
+    });
+
+    // ==================== 3D MEASUREMENT VISUALIZER (UNCHANGED HIGH-PRECISION ENGINE) ====================
+    function clearMeasVisGroup() {
+      while (measVisGroup.children.length > 0) {
+        const ch = measVisGroup.children[0]; measVisGroup.remove(ch);
+        if (ch.geometry && ch.geometry !== measDotGeom && ch.geometry !== measDotGeomLg) ch.geometry.dispose();
+        if (ch.material) ch.material.dispose();
+      }
+    }
+    function addLineObj(pts, col, op, isLoop, dt) {
+      const obj = isLoop ? new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: op, depthTest: dt }))
+                         : new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: op, depthTest: dt }));
+      obj.renderOrder = dt ? 6 : 5; measVisGroup.add(obj);
+    }
+    function addEndpointDot(pt, col, lg) {
+      const sp = new THREE.Mesh(lg ? measDotGeomLg : measDotGeom, new THREE.MeshBasicMaterial({ color: col, depthTest: false }));
+      sp.position.copy(pt); sp.renderOrder = 8; measVisGroup.add(sp);
+    }
+    function updateMeasurementLabels2D() {
+      const host = document.getElementById('meas-labels'); if (!host) return;
+      if (currentMode !== 'body' || !showMeasVis || !measLabelAnchors.length) { _labelNodes.forEach(n => n.style.display = 'none'); return; }
+      const W = container.clientWidth, H = container.clientHeight; let used = 0;
+      for (const a of measLabelAnchors) {
+        _projVec.copy(a.pos).project(camera); if (_projVec.z > 1.0) continue;
+        const sx = (_projVec.x * 0.5 + 0.5) * W, sy = (-_projVec.y * 0.5 + 0.5) * H;
+        if (sx < -40 || sx > W + 40 || sy < -20 || sy > H + 20) continue;
+        let node = _labelNodes[used];
+        if (!node) { node = document.createElement('div'); host.appendChild(node); _labelNodes.push(node); }
+        node.className = a.status === 'active' ? 'meas-tag active' : (a.status === 'pinned' ? 'meas-tag pinned' : 'meas-tag');
+        node.textContent = `${a.status === 'pinned' ? '📌 ' : ''}${a.name}: ${a.kind === 'semantic' ? a.val.toFixed(2) : (a.val * 100).toFixed(1) + 'cm'}`;
+        node.style.display = 'block'; node.style.left = `${sx.toFixed(1)}px`; node.style.top = `${sy.toFixed(1)}px`; used++;
+      }
+      for (let i = used; i < _labelNodes.length; i++) _labelNodes[i].style.display = 'none';
+    }
+    function rebuildMeasurementVisuals() {
+      clearMeasVisGroup(); measLabelAnchors = [];
+      if (currentMode !== 'body' || !showMeasVis || !meshObj || !studioInfo?.body) { updateMeasurementLabels2D(); return; }
+      const verts = meshObj.geometry.attributes.position.array, nV = verts.length / 3;
+      const specs = studioInfo.body.measurement_specs || []; if (!specs.length || !nV) { updateMeasurementLabels2D(); return; }
+      let xMax = -1e9, yMax = -1e9;
+      for (let i = 0; i < nV; i++) { if (verts[3*i] > xMax) xMax = verts[3*i]; if (verts[3*i+1] > yMax) yMax = verts[3*i+1]; }
+      const curActive = draggingMeasName || activeMeasName;
+      const visibleSpecs = specs.filter(m => {
+        const isAct = m.name === curActive, isPin = m.name in pinnedMeasurements;
+        if (m.kind === 'semantic') return isAct || isPin;
+        return bodyMeasCat === '__all__' || (m.category || 'Custom') === bodyMeasCat || isAct || isPin;
+      });
+      const pinCnt = Object.keys(pinnedMeasurements).length;
+      for (const m of visibleSpecs) {
+        const isAct = m.name === curActive, isPin = m.name in pinnedMeasurements;
+        const status = isAct ? 'active' : (isPin ? 'pinned' : 'normal');
+        const col = isAct ? 0xfbbf24 : (isPin ? 0x34d399 : 0x38bdf8);
+        const val = bodyMeasCache[m.name] ?? 0;
+        if (m.kind === 'semantic') { if (isAct || isPin) measLabelAnchors.push({ name: m.name, kind: m.kind, pos: new THREE.Vector3(0, yMax + 0.08, 0), status, val }); continue; }
+        const es = m.edge_samples || [], idx = m.vertex_indices || [];
+        const pts = [];
+        if (m.triangle_samples?.length) {
+          for (const [ids, weights] of m.triangle_samples) {
+            const point = new THREE.Vector3();
+            ids.forEach((id, k) => point.addScaledVector(new THREE.Vector3().fromArray(verts, 3 * id), weights[k]));
+            pts.push(point);
+          }
+        } else if (es.length >= 2) {
+          for (const s of es) { const va = s[0], vb = s[1], a = s[2], om = 1 - a; if (va>=0&&va<nV&&vb>=0&&vb<nV) pts.push(new THREE.Vector3(a*verts[3*va]+om*verts[3*vb], a*verts[3*va+1]+om*verts[3*vb+1], a*verts[3*va+2]+om*verts[3*vb+2])); }
+        } else {
+          for (const vi of idx) { if (vi>=0&&vi<nV) pts.push(new THREE.Vector3(verts[3*vi], verts[3*vi+1], verts[3*vi+2])); }
+        }
+        if (pts.length < 2) continue;
+        if (m.kind === 'circumference') {
+          const c = new THREE.Vector3(); pts.forEach(p => c.add(p)); c.divideScalar(pts.length);
+          const puffed = pts.map(p => p.clone().addScaledVector(p.clone().sub(c).normalize(), isAct ? 0.004 : 0.0025));
+          addLineObj(puffed, col, isAct ? 0.96 : (isPin ? 0.88 : 0.45), true, true);
+          addLineObj(puffed, col, isAct ? 0.35 : 0.12, true, false);
+          if (isAct || (isPin && pinCnt <= 4)) {
+            let best = puffed[0]; puffed.forEach(p => { if (p.x > best.x) best = p; });
+            measLabelAnchors.push({ name: m.name, kind: m.kind, pos: best.clone().add(new THREE.Vector3(0.11, 0, 0)), status, val });
+          }
+        } else if (m.kind === 'axis' || m.kind === 'height') {
+          const p0 = pts[0], p1 = pts[pts.length - 1];
+          const xR = Math.max(xMax, 0.36) + (m.name === 'Height' ? 0.14 : 0.07);
+          const r0 = new THREE.Vector3(xR, p0.y, 0), r1 = new THREE.Vector3(xR, p1.y, 0);
+          addLineObj([r0, r1], col, isAct ? 0.98 : 0.72, false, false);
+          addLineObj([p0, r0], col, 0.35, false, false); addLineObj([p1, r1], col, 0.35, false, false);
+          addEndpointDot(r0, col, isAct); addEndpointDot(r1, col, isAct);
+          if (isAct || isPin) measLabelAnchors.push({ name: m.name, kind: m.kind, pos: new THREE.Vector3(xR, 0.5*(p0.y+p1.y), 0), status, val });
+        } else {
+          addLineObj(pts, col, isAct ? 0.98 : 0.65, false, false);
+          addEndpointDot(pts[0], col, isAct); addEndpointDot(pts[pts.length - 1], col, isAct);
+          if (isAct || (isPin && pinCnt <= 4)) measLabelAnchors.push({ name: m.name, kind: m.kind, pos: pts[Math.floor(pts.length/2)].clone().add(new THREE.Vector3(0.08, 0.01, 0)), status, val });
+        }
+      }
+      updateMeasurementLabels2D();
+    }
+
+    // ==================== REMAINING BODY / FACE / CREATURE HANDLERS ====================
+    window.setBodyAttr = (attr) => {
+      for (const a of ['both', 'skeleton', 'shape']) document.getElementById(`battr-${a}`).classList.toggle('active', a === attr);
+      for (const [kind, channel] of [['shape', 'shape'], ['joint', 'skeleton']]) {
+        const el = document.getElementById('body-region-' + kind + '-sliders');
+        el.previousElementSibling.hidden = el.hidden = attr !== 'both' && attr !== channel;
+      }
+    };
+    window.resetBodySculpt = () => {
+      pinnedMeasurements = {}; draggingMeasName = null; activeMeasName = null; blendDot = { x: 0, y: 0 }; drawBlendPad();
+      document.getElementById('body-scale').value = '1.00'; document.getElementById('body-scale-v').textContent = '1.00';
+      const n = Math.min(studioInfo.body.num_global_modes, 12);
+      for (let i = 0; i < n; i++) { const el = document.getElementById(`bg_${i}`); if (el) { el.value = '0'; document.getElementById(`bgv_${i}`).textContent = '0.0'; } }
+      renderBodyRegionSliders();
+      dispatchBinary('/api/body/reset', {}, (meta) => { updateBodyMeasUI(meta); renderBodyMeasurements(); refreshAistSurvey(); });
+    };
+    window.pushBodyGlobal = () => {
+      const n = Math.min(studioInfo.body.num_global_modes, 12), sigmas = [];
+      for (let i = 0; i < n; i++) { const el = document.getElementById(`bg_${i}`); sigmas.push(parseFloat(el.value)); document.getElementById(`bgv_${i}`).textContent = parseFloat(el.value).toFixed(1); }
+      const sc = parseFloat(document.getElementById('body-scale').value); document.getElementById('body-scale-v').textContent = sc.toFixed(2);
+      dispatchBinary('/api/body/global', { global_sigmas: sigmas, uniform_scale: sc }, updateBodyMeasUI);
+    };
+    const regionNames = {
+      head: '头部', neck_01: '颈部', shoulders: '双肩', spine_04: '胸廓', breast: '乳房',
+      spine_03: '腰腹', back: '背部', pelvis: '骨盆', gluteus: '臀部', groin: '腹股沟',
+      bicep: '上臂', elbow: '肘部', forearm: '前臂', wrist: '手腕', hand: '手',
+      thigh: '大腿', knee: '膝盖', calf: '小腿', foot: '脚',
+      cranium: '颅顶', forehead: '额头', brow: '眉弓', eye: '眼部', nose_bridge: '鼻梁',
+      nose_tip: '鼻尖', cheek: '面颊', ear: '耳朵', mouth_upper: '上唇', mouth_lower: '下唇',
+      jaw_chin: '下颌与下巴', neck: '颈部'
+    };
+    function regionLabel(name) {
+      const part = regionNames[name.replace(/_[lr]$/, '')];
+      return part ? (name.endsWith('_l') ? '左' : name.endsWith('_r') ? '右' : '') + part : name;
+    }
+    function selectedRegion() {
+      return document.getElementById(currentMode === 'body' ? 'body-region-sel' : 'face-patch-sel').value;
+    }
+    function inRegionPanel() {
+      return (currentMode === 'body' && bodySub === 'regions') || (currentMode === 'face' && faceSub === 'patches');
+    }
+    function regionSymmetric() {
+      return document.getElementById(currentMode === 'body' ? 'body-region-sym' : 'face-patch-sym').checked;
+    }
+    function displayRegion() {
+      const body = currentMode === 'body';
+      const name = selectedRegion();
+      document.getElementById('bscope-local').textContent = '本区 · ' + regionLabel(name);
+      if (body) renderBodyRegionSliders(); else renderFacePatchSliders();
+      updateStageChip();
+    }
+    window.selectEditRegion = (name) => {
+      const body = currentMode === 'body';
+      document.getElementById(body ? 'body-region-sel' : 'face-patch-sel').value = name;
+      if (!inRegionPanel()) {
+        if (body) switchBodySub('regions'); else switchFaceSub('patches');
+      } else {
+        displayRegion();
+        setBlendScope('local');
+      }
+      if (overlayMode !== 'normal') refreshRegionOverlay();
+      document.getElementById('status').textContent = '已选中 ' + regionLabel(name) + ' · ' + name;
+    };
+    function regionSlider(label, id, value, min, max, step, send) {
+      const row = document.createElement('div');
+      row.className = 'slider-row';
+      const caption = document.createElement('span'), input = document.createElement('input'), out = document.createElement('span');
+      caption.textContent = label;
+      Object.assign(input, { type: 'range', id, min: Math.min(value, min), max: Math.max(value, max), step, value });
+      input.setAttribute('aria-label', label);
+      out.className = 'slider-val';
+      const digits = step < 0.1 ? 2 : 1;
+      out.textContent = value.toFixed(digits);
+      let first = true;
+      input.oninput = () => {
+        out.textContent = input.valueAsNumber.toFixed(digits);
+        send(input.valueAsNumber, first);
+        first = false;
+      };
+      input.onchange = () => { first = true; };
+      caption.title = '双击恢复默认值';
+      caption.ondblclick = () => { input.value = id === 'fp-scale' ? 1 : 0; input.oninput(); first = true; };
+      row.append(caption, input, out);
+      return row;
+    }
+    window.renderBodyRegionSliders = () => {
+      const name = document.getElementById('body-region-sel').value;
+      const state = studioInfo.body.region_controls?.[name];
+      if (!state) return;
+      for (const kind of ['joint', 'shape']) {
+        const joint = kind === 'joint', prefix = joint ? 'brj_' : 'br_';
+        const host = document.getElementById('body-region-' + kind + '-sliders');
+        host.replaceChildren();
+        if (!state[kind].length) host.textContent = '该分区无独立模式';
+        state[kind].forEach((v, i) => {
+          host.append(regionSlider((joint ? '骨骼 ' : '形态 ') + (i + 1) + ' σ', prefix + i, v, -2.5, 2.5, 0.1,
+            (val, first) => dispatchBinary(joint ? '/api/body/regional_joint' : '/api/body/regional', {
+              region_name: name, mode_sigmas: [val], mode_offset: i, symmetric: regionSymmetric(), push_undo: first
+            }, updateBodyMeasUI)));
+        });
+      }
+    };
+    function editFacePatch(changes, first, redraw = false) {
+      dispatchBinary('/api/face/patch', {
+        patch_name: selectedRegion(), symmetric: regionSymmetric(), push_undo: first, ...changes
+      }, (meta) => {
+        updateWrinklesUI(meta);
+        if (inRegionPanel() && !pending.length && redraw) displayRegion();
+      });
+    }
+    window.renderFacePatchSliders = () => {
+      const name = document.getElementById('face-patch-sel').value;
+      const state = studioInfo.face.region_controls?.[name];
+      if (!state) return;
+      const host = document.getElementById('face-transforms');
+      host.replaceChildren(regionSlider('缩放', 'fp-scale', state.scale, 0.8, 1.25, 0.01,
+        (v, first) => editFacePatch({ scale: v }, first)));
+      for (const key of ['translation', 'rotation_deg']) {
+        const move = key === 'translation', factor = move ? 1000 : 1, bound = move ? 18 : 25;
+        const values = state[key].slice();
+        values.forEach((v, i) => {
+          const axis = 'XYZ'[i], label = move ? '平移 ' + axis + ' (mm)' : '旋转 ' + axis + ' (°)';
+          host.append(regionSlider(label, 'fp-' + (move ? 't' : 'r') + axis.toLowerCase(), v * factor, -bound, bound, move ? 0.1 : 0.5,
+            (val, first) => { values[i] = val / factor; editFacePatch({ [key]: values.slice() }, first); }));
+        });
+      }
+      const pca = document.getElementById('face-patch-pca-sliders');
+      pca.replaceChildren();
+      state.shape.forEach((v, i) => pca.append(regionSlider('形态 ' + (i + 1) + ' σ', 'fpp_' + i, v, -2, 2, 0.1,
+        (val, first) => editFacePatch({ mode_offset: i, mode_sigmas: [val] }, first))));
+    };
+    window.resetRegion = () => {
+      setBlendScope('local');
+      if (currentMode === 'body') {
+        dispatchBinary('/api/body/blend_circle', { x: 0, y: 0, region: selectedRegion(), attribute: 'both',
+          symmetric: regionSymmetric(), push_undo: true }, updateBodyMeasUI);
+      } else {
+        editFacePatch({ scale: 1, translation: [0, 0, 0], rotation_deg: [0, 0, 0],
+          mode_sigmas: Array(studioInfo.face.patches[selectedRegion()]).fill(0) }, true, true);
+      }
+    };
+    window.pushBodySkinModes = () => {
+      const n = Math.min(studioInfo.body.skin_pca_modes, 6), deltas = [];
+      for (let i = 0; i < n; i++) { const el = document.getElementById(`bsk_${i}`); deltas.push(parseFloat(el.value)); document.getElementById(`bskv_${i}`).textContent = parseFloat(el.value).toFixed(2); }
+      dispatchBinary('/api/body/skin_modes', { skin_mode_deltas: deltas }, () => { const hj = parseInt(document.getElementById('body-heat-joint').value); if (!isNaN(hj) && hj >= 0) applyBodyHeatmap(); });
+    };
+    window.applyBodyHeatmap = async () => {
+      const j = parseInt(document.getElementById('body-heat-joint').value);
+      if (isNaN(j) || j < 0) { clearHeatmap(); return; }
+      applyHeatmap(new Float32Array(await fetch(`/api/body/skin_heatmap/${j}`).then(r => r.arrayBuffer())));
+    };
+    window.pushBodyPose = () => {
+      const body = {
+        arm_l_raise: parseFloat(document.getElementById('p-arm-l').value), arm_r_raise: parseFloat(document.getElementById('p-arm-r').value),
+        elbow_l_bend: parseFloat(document.getElementById('p-elb-l').value), leg_l_raise: parseFloat(document.getElementById('p-leg-l').value),
+        spine_twist: parseFloat(document.getElementById('p-spine').value), rbf_scale: parseFloat(document.getElementById('p-rbf').value),
+        enable_twist_swing: document.getElementById('p-ts').checked
+      };
+      document.getElementById('p-arm-l-v').textContent = body.arm_l_raise.toFixed(2); document.getElementById('p-arm-r-v').textContent = body.arm_r_raise.toFixed(2);
+      document.getElementById('p-elb-l-v').textContent = body.elbow_l_bend.toFixed(2); document.getElementById('p-leg-l-v').textContent = body.leg_l_raise.toFixed(2);
+      document.getElementById('p-spine-v').textContent = body.spine_twist.toFixed(2); document.getElementById('p-rbf-v').textContent = body.rbf_scale.toFixed(2);
+      dispatchBinary('/api/body/pose', body, () => { if (showBoneAxes) refreshBoneAxes(); });
+    };
+
+    const TEETH_SPEC = [
+      ['tooth_length', 'ToothLength 牙长', -1, 1], ['tooth_spacing', 'ToothSpacing 齿距', -1, 1],
+      ['upper_shift', 'UpperShift 上牙移', -1, 1], ['lower_shift', 'LowerShift 下牙移', -1, 1],
+      ['overbite', 'Overbite 覆合', -1, 1], ['overjet', 'Overjet 覆盖', -1, 1],
+      ['worn_down', 'WornDown 磨耗', 0, 1], ['polycanine', 'Polycanine 尖犬齿', 0, 1],
+      ['receding_gums', 'RecedingGums 牙龈', 0, 1], ['narrowness', 'Narrowness 牙弓', 0, 1],
+      ['variation', 'Variation 变异', 0, 1],
+    ];
+    function updateWrinklesUI(meta) {
+      const maps = meta && meta.animated_maps;
+      (studioInfo?.face?.animated_map_names || []).forEach((n, i) => {
+        const fill = document.getElementById(`wf_${i}`), val = document.getElementById(`wv_${i}`), v = (maps && maps[i]) ? maps[i] : 0;
+        if (fill) fill.style.width = `${Math.round(v * 100)}%`; if (val) val.textContent = v.toFixed(2);
+      });
+    }
+    window.pushFaceSemantics = () => {
+      const semantics = {};
+      for (const s of studioInfo.face.semantics) { const el = document.getElementById(`fsem_${s.name}`); semantics[s.name] = parseFloat(el.value); document.getElementById(`fsemv_${s.name}`).textContent = parseFloat(el.value).toFixed(2); }
+      dispatchBinary('/api/face/semantics', { semantics }, updateWrinklesUI);
+    };
+    window.pushFaceTeeth = () => {
+      const props = {};
+      for (const [k] of TEETH_SPEC) { const el = document.getElementById(`ft_${k}`); if (el) { props[k] = parseFloat(el.value); document.getElementById(`ftv_${k}`).textContent = parseFloat(el.value).toFixed(2); } }
+      const pj = parseFloat(document.getElementById('teeth-preview-jaw').value); document.getElementById('teeth-preview-jaw-v').textContent = pj.toFixed(2);
+      dispatchBinary('/api/face/teeth', { properties: props, preview_jaw_open: pj }, updateWrinklesUI);
+    };
+    window.resetFaceSculpt = () => {
+      document.getElementById('teeth-preview-jaw').value = '0'; document.getElementById('teeth-preview-jaw-v').textContent = '0.00';
+      document.getElementById('face-smooth-str').value = '0'; document.getElementById('face-smooth-str-v').textContent = '0%';
+      for (const [k] of TEETH_SPEC) { const el = document.getElementById(`ft_${k}`); if (el) { el.value = '0'; document.getElementById(`ftv_${k}`).textContent = '0.00'; } }
+      blendDot = { x: 0, y: 0 }; drawBlendPad(); renderFacePatchSliders();
+      dispatchBinary('/api/face/reset_sculpt', {}, (meta) => { updateWrinklesUI(meta); if (meta?.landmarks) { faceLandmarks = meta.landmarks; renderFaceMarkers2D(); } });
+    };
+    window.renderFaceExprCurves = () => {
+      const regName = document.getElementById('face-expr-region-sel').value;
+      const er = (studioInfo.face.expression_regions || []).find(x => x.name === regName);
+      const names = er ? er.gui_control_names : studioInfo.face.gui_controls;
+      const div = document.getElementById('face-curves-list'); div.innerHTML = '';
+      for (const cname of names) {
+        const idx = studioInfo.face.gui_controls.indexOf(cname);
+        const lo = idx >= 0 ? studioInfo.face.gui_min[idx] : 0, hi = idx >= 0 ? studioInfo.face.gui_max[idx] : 1, val = faceCurvesState[cname] || 0;
+        div.innerHTML += `<div class="slider-row"><span title="${cname}">${cname.replace('CTRL_','')}</span><input id="fc_${cname}" type="range" min="${lo}" max="${hi}" step="0.05" value="${val}" oninput="onFaceCurveSlider('${cname}',this.value)" /><span class="slider-val" id="fcv_${cname}">${val.toFixed(2)}</span></div>`;
+      }
+    };
+    window.onFaceCurveSlider = (cname, v) => { faceCurvesState[cname] = parseFloat(v); const el = document.getElementById(`fcv_${cname}`); if (el) el.textContent = parseFloat(v).toFixed(2); pushFaceCurves(); };
+    window.pushFaceCurves = () => {
+      const jg = parseFloat(document.getElementById('f-jgain').value), bg = parseFloat(document.getElementById('f-bsgain').value), pg = parseFloat(document.getElementById('f-psdgain').value);
+      document.getElementById('f-jgain-v').textContent = jg.toFixed(2); document.getElementById('f-bsgain-v').textContent = bg.toFixed(2); document.getElementById('f-psdgain-v').textContent = pg.toFixed(2);
+      const nSk = Math.min(studioInfo.face.face_skin_pca_modes, 4), skin_mode_deltas = [];
+      for (let i = 0; i < nSk; i++) { const el = document.getElementById(`fsk_${i}`); if (el) { skin_mode_deltas.push(parseFloat(el.value)); document.getElementById(`fskv_${i}`).textContent = parseFloat(el.value).toFixed(2); } }
+      dispatchBinary('/api/face/curves', { curves: faceCurvesState, joint_gain: jg, bs_gain: bg, psd_gain: pg, skin_mode_deltas }, updateWrinklesUI);
+    };
+    window.applyHumanoitExprPreset = (preset) => {
+      stopEyeMotion();
+      if (faceAnimRAF) { cancelAnimationFrame(faceAnimRAF); faceAnimRAF = null; document.getElementById('btn-anim-play').textContent = '▶ 表演循环'; }
+      if (faceSub !== 'animate') switchFaceSub('animate');
+      dispatchBinary('/api/face/expression_preset', { preset }, (meta) => {
+        updateWrinklesUI(meta);
+        if (meta?.curves) { faceCurvesState = meta.curves; renderFaceExprCurves(); }
+        document.getElementById('status').textContent = `已切换表情预设：${preset}`;
+      });
+    };
+    window.toggleFaceAnim = () => {
+      stopEyeMotion();
+      const btn = document.getElementById('btn-anim-play');
+      if (faceAnimRAF) { cancelAnimationFrame(faceAnimRAF); faceAnimRAF = null; btn.textContent = '▶ 表演循环'; return; }
+      let t0 = performance.now(); btn.textContent = '⏹ 停止';
+      function step(now) {
+        if (!faceAnimRAF) return;
+        const t = (now - t0) * 0.0025;
+        for (const c of studioInfo.face.gui_controls) faceCurvesState[c] = 0;
+        faceCurvesState['CTRL_jawOpen'] = Math.max(0, Math.sin(t)) * 0.65;
+        faceCurvesState['CTRL_mouthSmileLeft'] = Math.max(0, Math.sin(t * 0.6 + 1.0)) * 0.85;
+        faceCurvesState['CTRL_mouthSmileRight'] = faceCurvesState['CTRL_mouthSmileLeft'];
+        faceCurvesState['CTRL_browInnerUp'] = Math.max(0, Math.sin(t * 0.8)) * 0.75;
+        const blink = Math.pow(Math.max(0, Math.sin(t * 1.7)), 14);
+        faceCurvesState['CTRL_eyeBlinkLeft'] = blink; faceCurvesState['CTRL_eyeBlinkRight'] = blink;
+        pushFaceCurves(); faceAnimRAF = requestAnimationFrame(step);
+      }
+      faceAnimRAF = requestAnimationFrame(step);
+    };
+    window.applyFaceHeatmap = async () => {
+      const j = parseInt(document.getElementById('face-heat-joint').value);
+      if (isNaN(j) || j < 0) { clearHeatmap(); return; }
+      applyHeatmap(new Float32Array(await fetch(`/api/face/skin_heatmap/${j}`).then(r => r.arrayBuffer())));
+    };
+
+    // Creature handlers
+    function updateCreatureWrinklesUI(meta) {
+      const maps = meta && meta.animated_maps;
+      (studioInfo?.creature?.animated_map_names || []).forEach((n, i) => {
+        const fill = document.getElementById(`cwf_${i}`), val = document.getElementById(`cwv_${i}`), v = (maps && maps[i]) ? maps[i] : 0;
+        if (fill) fill.style.width = `${Math.round(v * 100)}%`; if (val) val.textContent = v.toFixed(2);
+      });
+    }
+    window.switchCreatureSub = (sub) => {
+      creatureSub = sub;
+      document.getElementById('ctab-sculpt').className = 'subtab' + (sub === 'sculpt' ? ' active' : '');
+      document.getElementById('ctab-anim').className = 'subtab' + (sub === 'animate' ? ' anim-active' : '');
+      document.getElementById('csub-sculpt').style.display = sub === 'sculpt' ? 'flex' : 'none';
+      document.getElementById('csub-anim').style.display = sub === 'animate' ? 'flex' : 'none';
+      dispatchBinary('/api/creature/mode', { mode: sub }, updateCreatureWrinklesUI); updateStageChip();
+    };
+    window.pushCreatureBoneProps = () => {
+      const proportions = {};
+      for (const sp of (studioInfo.creature.skeleton_proportions || [])) { const el = document.getElementById(`cprop_${sp.name}`); if (el) { proportions[sp.name] = parseFloat(el.value); document.getElementById(`cpropv_${sp.name}`).textContent = parseFloat(el.value).toFixed(2); } }
+      dispatchBinary('/api/creature/bone_proportions', { proportions }, updateCreatureWrinklesUI);
+    };
+    window.renderCreaturePatchSliders = () => {
+      const pname = document.getElementById('creature-patch-sel').value;
+      const cnt = Math.min((studioInfo.creature.patches && studioInfo.creature.patches[pname]) || 0, 6);
+      const div = document.getElementById('creature-patch-pca-sliders'); div.innerHTML = '';
+      for (let i = 0; i < cnt; i++) div.innerHTML += `<div class="slider-row"><span>${pname} #${i}</span><input id="cpp_${i}" type="range" min="-2" max="2" step="0.1" value="0" oninput="pushCreaturePatch()" /><span class="slider-val" id="cppv_${i}">0.0</span></div>`;
+    };
+    window.pushCreaturePatch = () => {
+      const pname = document.getElementById('creature-patch-sel').value;
+      const sc = parseFloat(document.getElementById('cp-scale').value), tx = parseFloat(document.getElementById('cp-tx').value), ty = parseFloat(document.getElementById('cp-ty').value), tz = parseFloat(document.getElementById('cp-tz').value);
+      document.getElementById('cp-scale-v').textContent = sc.toFixed(2); document.getElementById('cp-tx-v').textContent = tx.toFixed(3); document.getElementById('cp-ty-v').textContent = ty.toFixed(3); document.getElementById('cp-tz-v').textContent = tz.toFixed(3);
+      const cnt = Math.min((studioInfo.creature.patches && studioInfo.creature.patches[pname]) || 0, 6), sigmas = [];
+      for (let i = 0; i < cnt; i++) { const el = document.getElementById(`cpp_${i}`); if (el) { sigmas.push(parseFloat(el.value)); document.getElementById(`cppv_${i}`).textContent = parseFloat(el.value).toFixed(1); } }
+      dispatchBinary('/api/creature/patch', { patch_name: pname, scale: sc, translation: [tx, ty, tz], mode_sigmas: sigmas, symmetric: false }, updateCreatureWrinklesUI);
+    };
+    window.resetCreatureSculpt = () => { dispatchBinary('/api/creature/reset_sculpt', {}, updateCreatureWrinklesUI); };
+    window.renderCreatureExprCurves = () => {
+      const regName = document.getElementById('creature-expr-region-sel').value;
+      const er = (studioInfo.creature.expression_regions || []).find(x => x.name === regName);
+      const names = er ? er.gui_control_names : studioInfo.creature.gui_controls;
+      const div = document.getElementById('creature-curves-list'); div.innerHTML = '';
+      for (const cname of names) {
+        const val = creatureCurvesState[cname] || 0;
+        div.innerHTML += `<div class="slider-row"><span>${cname.replace('CTRL_','')}</span><input id="cc_${cname}" type="range" min="0" max="1" step="0.05" value="${val}" oninput="onCreatureCurveSlider('${cname}',this.value)" /><span class="slider-val" id="ccv_${cname}">${val.toFixed(2)}</span></div>`;
+      }
+    };
+    window.onCreatureCurveSlider = (cname, v) => { creatureCurvesState[cname] = parseFloat(v); const el = document.getElementById(`ccv_${cname}`); if (el) el.textContent = parseFloat(v).toFixed(2); pushCreatureCurves(); };
+    window.pushCreatureCurves = () => {
+      const jg = parseFloat(document.getElementById('c-jgain').value), bg = parseFloat(document.getElementById('c-bsgain').value), pg = parseFloat(document.getElementById('c-psdgain').value);
+      document.getElementById('c-jgain-v').textContent = jg.toFixed(2); document.getElementById('c-bsgain-v').textContent = bg.toFixed(2); document.getElementById('c-psdgain-v').textContent = pg.toFixed(2);
+      dispatchBinary('/api/creature/curves', { curves: creatureCurvesState, joint_gain: jg, bs_gain: bg, psd_gain: pg }, updateCreatureWrinklesUI);
+    };
+    window.applyCreaturePreset = (name) => {
+      for (const c of studioInfo.creature.gui_controls) creatureCurvesState[c] = 0;
+      if (name === 'blink') creatureCurvesState['CTRL_eye0_blink'] = 1.0;
+      else if (name === 'ear') { creatureCurvesState['CTRL_ear0_twitch'] = 1.0; creatureCurvesState['CTRL_ear0_perk'] = 0.65; }
+      else if (name === 'roar') { creatureCurvesState['CTRL_jaw_roar'] = 1.0; creatureCurvesState['CTRL_snarl'] = 0.95; creatureCurvesState['CTRL_brow_angry'] = 0.85; }
+      renderCreatureExprCurves(); pushCreatureCurves();
+    };
+    window.toggleCreatureAnim = () => {
+      const btn = document.getElementById('btn-canim-play');
+      if (creatureAnimRAF) { cancelAnimationFrame(creatureAnimRAF); creatureAnimRAF = null; btn.textContent = '▶ 循环'; return; }
+      let t0 = performance.now(); btn.textContent = '⏹ 停止';
+      function step(now) {
+        if (!creatureAnimRAF) return;
+        const t = (now - t0) * 0.0025;
+        creatureCurvesState['CTRL_jaw_roar'] = Math.max(0, Math.sin(t)) * 0.85;
+        creatureCurvesState['CTRL_eye0_blink'] = Math.pow(Math.max(0, Math.sin(t * 1.6)), 14);
+        pushCreatureCurves(); creatureAnimRAF = requestAnimationFrame(step);
+      }
+      creatureAnimRAF = requestAnimationFrame(step);
+    };
+    window.pushArkitRetarget = (preset) => {
+      const arkit = preset === 'human_blink' ? { CTRL_eyeBlinkLeft: 1, CTRL_eyeBlinkRight: 1 } : (preset === 'human_roar' ? { CTRL_jawOpen: 0.95, CTRL_noseSneerLeft: 0.9, CTRL_browDownLeft: 0.9 } : { CTRL_jawOpen: 0.8, CTRL_browInnerUp: 0.9, CTRL_eyeWideLeft: 0.8 });
+      dispatchBinary('/api/creature/retarget_arkit', { arkit_curves: arkit }, updateCreatureWrinklesUI);
+    };
+    window.applyCreatureHeatmap = async () => {
+      const j = parseInt(document.getElementById('creature-heat-joint').value);
+      if (isNaN(j) || j < 0) { clearHeatmap(); return; }
+      applyHeatmap(new Float32Array(await fetch(`/api/creature/skin_heatmap/${j}`).then(r => r.arrayBuffer())));
+    };
+
+    window.uploadConform = async (domain) => {
+      const inp = document.getElementById(`${domain}-conform-file`);
+      if (!inp.files.length) { alert('请先选择 .obj/.glb/.ply 文件'); return; }
+      const fd = new FormData(); fd.append('file', inp.files[0]);
+      document.getElementById('status').textContent = `Running ${domain} Conform...`;
+      const res = await fetch(`/api/${domain}/conform`, { method: 'POST', body: fd });
+      const d = await res.json();
+      document.getElementById('status').textContent = `Conform 完成! RMSE: ${d.report.rmse_mm.toFixed(2)} mm`;
+      switchMode(domain);
+    };
+    window.exportModel = async (domain) => {
+      document.getElementById('status').textContent = `Exporting ${domain} (.glb + .openrig)...`;
+      const d = await (await fetch(`/api/export/${domain}`, { method: 'POST' })).json();
+      document.getElementById('status').textContent = `导出成功: ${d.files.glb}`;
+    };
+
+    // ==================== BOOTSTRAP ====================
+    async function init() {
+      if (location.port) {
+        const title = 'OpenHumanStudio · ' + location.port;
+        document.querySelector('h1').textContent = title;
+        document.title = title;
+      }
+      studioInfo = await (await fetch('/api/info')).json();
+      if (studioInfo.body) {
+        const b = studioInfo.body;
+        bodyMeasCache = Object.assign({}, b.measurements || {});
+        bodyFittedCache = Object.assign({}, b.fitted_measurements || b.measurements || {});
+        bodyMeasBase = Object.assign({}, b.measurements || {});
+        bodyVarRanges = Object.assign({}, b.variable_ranges || {});
+        bodySculptExt = Object.assign({}, b.sculpt_ext || {});
+        renderBodyMeasCats(); renderBodyMeasurements(); buildBodySculptExtUI(); syncBodySculptExtUI(); refreshAistSurvey();
+
+        const bg = document.getElementById('body-global-sliders');
+        const ng = Math.min(b.num_global_modes, 12);
+        for (let i = 0; i < ng; i++) bg.innerHTML += `<div class="slider-row"><span>global_${i}</span><input id="bg_${i}" type="range" min="-2.5" max="2.5" step="0.1" value="0" oninput="pushBodyGlobal()" /><span class="slider-val" id="bgv_${i}">0.0</span></div>`;
+        const bsel = document.getElementById('body-region-sel');
+        document.getElementById('body-region-title').textContent = Object.keys(b.regions).length + ' 个身体分区';
+        for (const r of Object.keys(b.regions)) bsel.add(new Option(regionLabel(r) + ' · ' + r, r));
+        renderBodyRegionSliders();
+        const bsk = document.getElementById('body-skin-sliders');
+        for (let i = 0; i < Math.min(b.skin_pca_modes, 6); i++) bsk.innerHTML += `<div class="slider-row"><span>Skin #${i}</span><input id="bsk_${i}" type="range" min="-3" max="3" step="0.1" value="0" oninput="pushBodySkinModes()" /><span class="slider-val" id="bskv_${i}">0.00</span></div>`;
+        const bhj = document.getElementById('body-heat-joint');
+        b.joint_names.forEach((jn, idx) => bhj.innerHTML += `<option value="${idx}">[${idx}] ${jn}</option>`);
+      }
+      if (studioInfo.face) {
+        const f = studioInfo.face;
+        faceLandmarks = f.landmarks || [];
+        const fsem = document.getElementById('face-sem-sliders');
+        for (const s of f.semantics) fsem.innerHTML += `<div class="slider-row"><span>${s.name}</span><input id="fsem_${s.name}" type="range" min="${s.min}" max="${s.max}" step="0.02" value="${s.val}" oninput="pushFaceSemantics()" /><span class="slider-val" id="fsemv_${s.name}">${s.val.toFixed(2)}</span></div>`;
+        const fps = document.getElementById('face-patch-sel');
+        document.getElementById('face-region-title').textContent = Object.keys(f.patches).length + ' 个脸部分区';
+        for (const p of Object.keys(f.patches)) fps.add(new Option(regionLabel(p) + ' · ' + p, p));
+        renderFacePatchSliders();
+        const fts = document.getElementById('face-teeth-sliders');
+        for (const [k, lbl, lo, hi] of TEETH_SPEC) fts.innerHTML += `<div class="slider-row"><span>${lbl}</span><input id="ft_${k}" type="range" min="${lo}" max="${hi}" step="0.05" value="0" oninput="pushFaceTeeth()" /><span class="slider-val" id="ftv_${k}">0.00</span></div>`;
+
+        const presetLabels = {
+          neutral: '中性', smile: '微笑', laugh: '大笑', surprise: '惊讶',
+          brow_furrow: '皱眉', brow_query: '挑眉', concern: '担忧', blink: '闭眼', teeth: '露齿',
+        };
+        document.getElementById('face-expr-presets').innerHTML = (f.expression_presets || []).map(p =>
+          `<button class="btn btn-sec" style="min-width:0; padding:5px 3px; font-size:10.5px;" onclick="applyHumanoitExprPreset('${p}')">${presetLabels[p] || p}</button>`
+        ).join('');
+
+        const fers = document.getElementById('face-expr-region-sel');
+        fers.innerHTML = '<option value="__all__">全部 52 维 ARKit 曲线</option>';
+        for (const er of (f.expression_regions || [])) fers.innerHTML += `<option value="${er.name}">${er.name} (${er.gui_control_names.length}条)</option>`;
+        renderFaceExprCurves();
+        const fsk = document.getElementById('face-skin-sliders');
+        for (let i = 0; i < Math.min(f.face_skin_pca_modes, 4); i++) fsk.innerHTML += `<div class="slider-row"><span>Skin #${i}</span><input id="fsk_${i}" type="range" min="-2" max="2" step="0.1" value="0" oninput="pushFaceCurves()" /><span class="slider-val" id="fskv_${i}">0.00</span></div>`;
+        const fhj = document.getElementById('face-heat-joint');
+        f.joint_names.forEach((jn, idx) => fhj.innerHTML += `<option value="${idx}">[${idx}] ${jn}</option>`);
+        const fw = document.getElementById('face-wrinkles');
+        (f.animated_map_names || []).forEach((n, i) => fw.innerHTML += `<div class="wrinkle-bar"><span class="lbl">${n}</span><div class="track"><div class="fill" id="wf_${i}"></div></div><span id="wv_${i}">0.00</span></div>`);
+      }
+      if (studioInfo.creature) {
+        const c = studioInfo.creature;
+        document.getElementById('tab-creature').style.display = 'block';
+        document.getElementById('creature-organs-info').textContent = (c.organs || []).map(o => `${o.name}(${o.kind})`).join(' · ');
+        const cbp = document.getElementById('creature-bone-props');
+        for (const sp of (c.skeleton_proportions || [])) cbp.innerHTML += `<div class="slider-row"><span>${sp.name}</span><input id="cprop_${sp.name}" type="range" min="${sp.min_scale}" max="${sp.max_scale}" step="0.02" value="1" oninput="pushCreatureBoneProps()" /><span class="slider-val" id="cpropv_${sp.name}">1.00</span></div>`;
+        const cps = document.getElementById('creature-patch-sel');
+        for (const p of Object.keys(c.patches || {})) cps.innerHTML += `<option value="${p}">${p}</option>`;
+        renderCreaturePatchSliders();
+        const cers = document.getElementById('creature-expr-region-sel');
+        cers.innerHTML = '<option value="__all__">全部怪兽曲线</option>';
+        for (const er of (c.expression_regions || [])) cers.innerHTML += `<option value="${er.name}">${er.name}</option>`;
+        renderCreatureExprCurves();
+        const chj = document.getElementById('creature-heat-joint');
+        c.joint_names.forEach((jn, idx) => chj.innerHTML += `<option value="${idx}">[${idx}] ${jn}</option>`);
+      }
+
+      await switchMode(studioInfo.body ? 'body' : 'face');
+      document.getElementById('status').textContent = 'Ready (v4.0 Humanoit-Aligned Studio · 60 FPS Binary)';
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+      if (currentMode === 'body' && showMeasVis) updateMeasurementLabels2D();
+      if (currentMode === 'face') renderFaceMarkers2D();
+    }
+    animate();
+    init();
+  </script>
+</body>
+</html>

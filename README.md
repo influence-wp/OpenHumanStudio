@@ -1,0 +1,50 @@
+# OpenHumanStudio
+
+**拓扑无关、骨架无关、完全脱离 UE 的参数化人体/人脸训练、Conform 对齐、捏人、Rig 重生成与 OpenRigLogic 动画驱动框架。**
+
+架构与数学算法全面参考 UE 5.9 MetaHuman CoreTechLib（`BodyShapeEditor`、`BodyJointEstimator`、`SparseMatrixPCA`、`RBFLogic`、`TwistSwingLogic`、`PatchBlendModel`、`RigCalibrationCore/GeneCode`、`RigMorphModule`、`RigLogic`），但所有拓扑、骨架、区域权重、测量轮廓和控制曲线图均通过 `ArchetypeSpec` 外部声明，可任意替换为你的私有数据。
+
+## 目录结构
+
+- `openhuman/core/` — 通用可微 Rig 内核（`OpenRigLogic`、`BodyModel`、`PatchBlendModel`、`JointEstimator`、`SparseMatrixPCA`、`GeneCodeCalibrator`、`VolumetricGridMorpher`、`deformation_transfer`）
+- `openhuman/datasets/` — 统一数据集协议、`CustomFolderLoader`（私有数据目录接入）、内置合成基准数据集、`ICTFaceKitAdapter`（USC ICT-FaceKit）、`AnnyBodyAdapter`（Naver Apache-2.0 MakeHuman）
+- `openhuman/trainer/` — `BodyTrainer`、`ReverseRigCompiler`（逆向 RigLogic 编译器：1-way/2-way/3-way PSD + Inverse-LBS 残差 Blendshape + 可选 ML 层）、`FaceTrainer`
+- `openhuman/conformer/` — 任意输入 Mesh 粗到细可微配准（`BodyConformer`、`FaceConformer`）
+- `openhuman/rigger/` — `CharacterEditor`（捏体/围度反解/捏脸 Gizmo）、`RigRegenerator`（一键重生成 BindPose + 自适应蒙皮 + 自适应 RBF + GeneCode 标定表情 Rig + 附属件 3D 体素迁移）、`exporters`（`.openrig` + 标准带骨骼/蒙皮/MorphTarget 的 `.glb`）
+- `openhuman/anim_driver/` — `CurvePlayer`（控制曲线实时驱动）、`RigLogicFitter`（可微逆向曲线求解）、`CurveRetargeter`（跨 Rig 控制曲线实时 MLP 重定向）
+- `openhuman/studio_app/` — 独立于 UE 的 FastAPI + Three.js 3D 捏体/捏脸/表情播放与导出工具
+
+## 快速开始
+
+```bash
+# 1. 安装（推荐使用带 CUDA 的 ml conda 环境）
+pip install -e . --no-deps
+
+# 2. 运行自动化单元测试 + 全链路测试
+pytest -v
+
+# 3. 一键跑通完整流程（训练 -> Conform -> 捏人 -> 重生成 Rig -> 动画驱动 -> 逆向拟合 -> 导出 .glb/.openrig）
+python scripts/run_full_pipeline.py
+
+# 4. 启动独立 3D 捏体/捏脸 Web Studio（无需 UE）
+python -m openhuman.studio_app.server --body-model outputs/demo_run/models/body_model --face-model outputs/demo_run/models/face_package
+```
+
+## 切换到开源真实数据集 / 自定义私有数据集
+
+### 开源数据集一键拉取
+```bash
+# 人脸 + 53 FACS 表情（USC-ICT/ICT-FaceKit）
+python scripts/fetch_open_datasets.py --dataset ict-facekit
+python scripts/run_full_pipeline.py --face-source ict-facekit
+
+# 人体 + 骨骼（Naver Anny / MakeHuman Apache-2.0）
+python scripts/fetch_open_datasets.py --dataset anny
+python scripts/run_full_pipeline.py --body-source anny
+```
+
+### 替换为你的私有自定义拓扑与骨架
+按 `CustomFolderLoader` 目录规范准备：
+1. `archetype/`（保存自定义 `ArchetypeSpec`：任意顶点数/面数、自定义 `SkeletonSpec`、自定义 `regions`、`measurements`、`RigSchema` 控制曲线图）；
+2. `manifest.json` + 对应中性网格、可选多姿态 ROM 帧 / 表情网格；
+3. 运行 `python scripts/run_full_pipeline.py --body-source custom --custom-body-dir <你的目录> --face-source custom --custom-face-dir <你的目录>`。
