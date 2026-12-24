@@ -61,7 +61,8 @@ def main() -> None:
         body_ds.archetype = candidate
 
     if args.prepare_calibration or not (args.calibration / "review.json").exists():
-        from openhuman.calibration.workflow import prepare
+        from openhuman.calibration import component
+        prepare = component("calibration.workflow").prepare
         report = prepare(body_ds, args.calibration)
         print(f"标定结果 {report['status']}  {args.calibration}，完成视觉复核后再训练。")
         return

@@ -5,10 +5,10 @@ import pytest
 import torch
 import trimesh
 
-from openhuman.calibration.autorig import bind
+from metacha_creature_calibration.calibration.autorig import bind
 from openhuman.calibration.checks import rest_positions
-from openhuman.calibration.rig_audit import audit
-from openhuman.calibration.workflow import prepare, review
+from metacha_creature_calibration.calibration.rig_audit import audit
+from metacha_creature_calibration.calibration.workflow import prepare, review
 from openhuman.core.specs import ArchetypeSpec
 from openhuman.datasets.base import BodyDataset, BodySample
 from openhuman.trainer import BodyTrainer, BodyTrainConfig
@@ -72,7 +72,7 @@ def test_reject_broken_rig():
 
 
 def test_reference_binding_and_pose_inputs(tmp_path):
-    from openhuman.calibration.pose_sweep import samples
+    from metacha_creature_calibration.calibration.pose_sweep import samples
 
     root = Path(__file__).resolve().parents[1]
     target = root / "outputs/industrial_v2/calibration/archetype"

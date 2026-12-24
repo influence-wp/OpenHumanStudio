@@ -1,8 +1,6 @@
 """Project registered identities using only trained coefficients, for presets and validation."""
 import numpy as np
 
-from ..datasets.smal import FAMILIES
-
 
 def project_body(model, vertices):
     """Least-squares inverse of the coupled decoder, modulo uniform floor translation."""
@@ -40,7 +38,8 @@ def presets(model, head, dataset, registration):
     """Representative identities stay editable in the same parameter space as the mean."""
     selected = {}
     if model.archetype.name == "metacha_smal":
-        selected = {s.sample_id: s for s in dataset.samples if s.sample_id in FAMILIES}
+        families = ("big_cats", "dogs", "horses", "cows", "hippos")
+        selected = {s.sample_id: s for s in dataset.samples if s.sample_id in families}
     elif model.archetype.name == "metacha_anny":
         styles = {"female": (.05, .55, .5, .5), "male": (.95, .55, .5, .5),
                   "athletic": (.75, .55, .94, .45), "full": (.45, .64, .35, .9),

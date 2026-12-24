@@ -82,7 +82,6 @@ def _smal(sk, v, w):
     plan.followers["spine_base"] = "lumbar"
     plan.owners.update(lumbar="pelvis", belly="abdomen", spine="abdomen", chest="chest",
                        withers="chest", neck="neck", head="neck", jaw="head")
-    plan.limits.update(pelvis=3, abdomen=2, chest=3, neck=2, head=2, tail=2)
     for t in range(25, 32):
         plan.owners[sk.joint_names[t]] = "tail"
     for side, off in (("l", 0), ("r", 4)):
@@ -93,10 +92,23 @@ def _smal(sk, v, w):
                 region = name + "_" + side
                 groups[region] = [j]
                 plan.owners[sk.joint_names[j]] = owner
-                if k < len(parts) - 1:
-                    plan.limits[region] = 1
                 owner = region
     return {k: w[:, g].sum(1) for k, g in groups.items()}, plan
+
+
+def calibrate_ranks(dataset):
+    """Estimate unspecified core translation ranks from training identities alone."""
+    arch = dataset.archetype
+    sk, plan = arch.skeleton, arch.joint_plan
+    points = dataset.world_joints_array().astype(float)
+    for region in sorted(set(plan.owners.values()) - plan.limits.keys()):
+        ends = [n for n in sk.joint_names if plan.owners.get(n) == region]
+        ids = [sk.joint_names.index(n) for n in ends]
+        parents = [sk.parent_indices[sk.joint_names.index(plan.carriers.get(n, n))] for n in ends]
+        # Fixed orthogonal changes of parent frames preserve the singular values.
+        x = (points[:, ids] - points[:, parents]).reshape(len(points), -1)
+        energy = np.linalg.svd(x - x.mean(0), compute_uv=False)**2
+        plan.limits[region] = 1 + int(np.searchsorted(np.cumsum(energy), .9995 * energy.sum()))
 
 
 def body_regions(arch):

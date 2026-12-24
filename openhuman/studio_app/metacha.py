@@ -1,4 +1,5 @@
 """Stateless, paired MetaCha endpoints for the Studio."""
+from base64 import b64encode
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -11,7 +12,15 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
 from ..calibration.identity import eye_components
 from ..rigger.neutral import NeutralEditor
-from .calibration import encode, regions
+
+
+def encode(array, dtype):
+    return b64encode(np.asarray(array, dtype=dtype).tobytes()).decode("ascii")
+
+
+def regions(arch):
+    return [dict(name=r.name, peer=r.symmetric_partner, ids=encode(r.vertex_indices, "<u4"),
+                 w=encode(r.weights, "<f4")) for r in arch.regions]
 
 
 class NeutralEdit(BaseModel):

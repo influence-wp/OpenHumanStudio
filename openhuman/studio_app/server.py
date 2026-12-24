@@ -227,7 +227,23 @@ def create_app(editor: CharacterEditor, export_dir: Path, profiles=None) -> Fast
     from .calibration import calibration_routes
     app = FastAPI(title="OpenHumanStudio v2 — 60 FPS Binary Character & RigLogic Studio")
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(calibration_routes(Path(__file__).resolve().parents[2]))
+    root = Path(__file__).resolve().parents[2]
+    calibration = calibration_routes(root)
+    app.include_router(calibration)
+    three = root / "benchmarks/humanoit/node_modules/three"
+    local = (three / "build/three.module.js").is_file()
+
+    @app.get("/api/metacha/lib/{file:path}")
+    def module(file: str):
+        if file not in ("build/three.module.js", "build/three.core.js", "examples/jsm/controls/OrbitControls.js"):
+            raise HTTPException(404)
+        if not (three / file).is_file():
+            raise HTTPException(404)
+        return FileResponse(three / file, media_type="text/javascript")
+
+    def page(name):
+        html = (STATIC_DIR / name).read_text(encoding="utf-8")
+        return html.replace("data-calibration", "" if calibration.routes else 'style="display:none"')
 
     if profiles:
         from .metacha import metacha_routes
@@ -235,15 +251,14 @@ def create_app(editor: CharacterEditor, export_dir: Path, profiles=None) -> Fast
 
     @app.get("/classic", response_class=HTMLResponse)
     def classic() -> str:
-        return (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        return page("index.html")
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
         if not profiles:
             return classic()
-        three = STATIC_DIR.parents[2] / "benchmarks/humanoit/node_modules/three/build/three.module.js"
-        prefix = "/api/calibration/lib/" if three.exists() else "https://unpkg.com/three@0.181.2/"
-        return (STATIC_DIR / "metacha.html").read_text(encoding="utf-8").replace("__THREE__/", prefix)
+        prefix = "/api/metacha/lib/" if local else "https://unpkg.com/three@0.181.2/"
+        return page("metacha.html").replace("__THREE__/", prefix)
 
     @app.get("/docs-spec", response_class=HTMLResponse)
     def docs_spec() -> str:

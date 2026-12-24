@@ -46,7 +46,6 @@ class BodyTrainConfig:
     rbf_lr: float = 0.003
     rbf_l2_reg: float = 1e-4
     device: str = "cuda" if torch.cuda.is_available() else "cpu"
-    displacement_smoothing_m: float = 0.
 
 
 @dataclass
@@ -494,10 +493,6 @@ class BodyTrainer:
 
         mean_v_soft = v_soft_all.mean(axis=0).astype(np.float32)
         delta_soft = (v_soft_all - mean_v_soft[None, :, :]).astype(np.float32)  # (N, V, 3)
-        kernel = None
-        if self.cfg.displacement_smoothing_m > 0:
-            from ..calibration.identity import spatial_filter
-            kernel = spatial_filter(mean_v_soft, self.cfg.displacement_smoothing_m)
 
         regional_bases: Dict[str, np.ndarray] = {}
         regional_stds: Dict[str, np.ndarray] = {}
@@ -524,8 +519,6 @@ class BodyTrainer:
             rc = (ur * sr).astype(np.float32)
             rb = np.zeros((V, 3, kr), dtype=np.float32)
             rb[active] = (R_flat.T @ (ur / sr)).reshape(-1, 3, kr)
-            if kernel is not None:
-                rb[:] = (kernel @ rb.reshape(V, -1)).reshape(V, 3, kr)
             regional_bases[rname] = rb.reshape(V * 3, kr)
             regional_stds[rname] = np.std(rc, axis=0).astype(np.float32)
             c_shape_by_region[rname] = rc

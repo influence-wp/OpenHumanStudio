@@ -1,0 +1,108 @@
+"""Build matching body and head assets without loading a trainer."""
+import json
+from pathlib import Path
+
+import numpy as np
+
+from ..datasets.base import BodyDataset, CustomFolderLoader
+from ..datasets.smal import load_smal
+from .identity import register_identities
+from .measurements import calibrate_measurements
+from .profiles import body_regions, calibrate_ranks, head_dataset
+from .workflow import fingerprint, prepare, signature, write_json
+
+
+def validate_pair(body, face):
+    a, h = body.archetype, face.archetype
+    ids, fade = h.body_vertex_indices, h.attachment_weights
+    if a.character_type != h.character_type or a.up_axis != h.up_axis:
+        raise ValueError("Head and body must share a model type and orientation")
+    if (ids is None or ids.shape != (h.num_vertices,) or not np.issubdtype(ids.dtype, np.integer)
+            or ids.min() < 0 or ids.max() >= a.num_vertices or np.unique(ids).size != len(ids)
+            or fade is None or fade.shape != ids.shape or not np.isfinite(fade).all()
+            or fade.min() < 0 or fade.max() > 1 or not fade.any()):
+        raise ValueError("Invalid head-to-body correspondence")
+    mask = np.zeros(a.num_vertices, dtype=bool)
+    mask[ids] = True
+    inside = mask[a.faces]
+    cut = np.unique(a.faces[inside.any(1) & ~inside.all(1)])
+    if np.any(fade[np.isin(ids, cut)] > 0):
+        raise ValueError("Head offsets must vanish at the cut")
+    if not np.array_equal(ids[h.faces], a.faces[inside.all(1)]):
+        raise ValueError("Face indices do not match the registered body topology")
+    if [s.sample_id for s in body.samples] != [s.sample_id for s in face.samples]:
+        raise ValueError("Body and head identities differ")
+    for b, f in zip(body.samples, face.samples):
+        offset = b.neutral_vertices[ids] - f.neutral_vertices
+        if np.ptp(offset, axis=0).max() > 1e-5:
+            raise ValueError(f"Unregistered head vertices for {b.sample_id}")
+
+
+def load_pair(directory):
+    body = CustomFolderLoader.load_body(directory / "body")
+    face = CustomFolderLoader.load_face(directory / "face")
+    validate_pair(body, face)
+    return body, face
+
+
+def make_dataset(profile, directory, smal_dir):
+    if profile == "anny":
+        from ..datasets.anny import sample_anny
+        ds = sample_anny()
+        ds.samples, evaluation = ds.samples[:192], ds.samples[192:]
+        regressor = None
+    elif profile == "smal":
+        ds, evaluation, regressor = load_smal(smal_dir)
+    else:
+        raise ValueError("Custom assets require an existing paired dataset.")
+    info = register_identities(ds, evaluation, regressor=regressor)
+    save_pair(ds, evaluation, directory, info)
+
+
+def save_pair(ds, evaluation, directory, info):
+    if ds.archetype.name == "SMAL v1.0":
+        from .smal import prepare_smal
+        prepare_smal(ds, evaluation, info)
+    body_regions(ds.archetype)
+    calibrate_measurements(ds, evaluation, info)
+    calibrate_ranks(ds)
+    face = head_dataset(ds)
+    validate_pair(ds, face)
+    CustomFolderLoader.save_body(ds, directory / "body")
+    CustomFolderLoader.save_face(face, directory / "face")
+    if evaluation:
+        CustomFolderLoader.save_body(BodyDataset(ds.archetype, evaluation), directory / "validation")
+    write_json(directory / "registration.json", info)
+
+
+def calibrate(directory, out):
+    body, face = load_pair(directory)
+    reg = directory / "registration.json"
+    metadata = json.loads(reg.read_text(encoding="utf-8-sig")) if reg.is_file() else {}
+    manifest = dict(format="metacha.pair/1", body=signature(body), face=signature(face),
+                    metadata=fingerprint(metadata))
+    for key, dataset in (("body", body), ("face", face)):
+        report = prepare(dataset, out / key, bundle=fingerprint(manifest))
+        print(key, report["status"], out / key / "report.html", flush=True)
+    write_json(out / "pair.json", manifest)
+
+
+def prepare_pair(root, profile, smal_dir, dataset=None):
+    directory = root / "dataset"
+    if dataset is None:
+        if directory.exists():
+            raise FileExistsError("Keep the original dataset. Choose another output or use --dataset.")
+        make_dataset(profile, directory, smal_dir)
+    elif Path(dataset).resolve() != directory.resolve():
+        if directory.exists():
+            raise FileExistsError(directory)
+        body, face = load_pair(dataset)
+        CustomFolderLoader.save_body(body, directory / "body")
+        CustomFolderLoader.save_face(face, directory / "face")
+        reg = dataset / "registration.json"
+        if reg.exists():
+            write_json(directory / reg.name, json.loads(reg.read_text(encoding="utf-8-sig")))
+        if (dataset / "validation").is_dir():
+            val = CustomFolderLoader.load_body(dataset / "validation")
+            CustomFolderLoader.save_body(val, directory / "validation")
+    calibrate(directory, root / "calibration")

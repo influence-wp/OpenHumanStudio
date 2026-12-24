@@ -1,8 +1,8 @@
 # 三维编辑器与无界面命令
 
-交互入口为 http://127.0.0.1:8080/calibration 。浏览器和本地 API 共享一个编辑会话。先 GET /api/calibration/state，确认 asset、revision、saved、regions、joints。用户正编辑时不要切换、丢弃或回退其修改。向 /api/calibration/command POST 单条 JSON，额外带上刚读取的 revision。遇到 409 时重新读取并核对，不能盲目重放。GET /api/calibration/assets 列出 outputs 下可用原型，open 使用其中的相对路径。区域 ids 与 w 分别为小端 uint32 和 float32 的 Base64 数组。
+执行 `cal studio --workspace 工作区`。可选 `--reference 文件路径` 只用于参考对比。Three.js 优先从工作区 `node_modules/three` 加载，缺少时浏览器使用 CDN。离线编辑可提前在工作区安装 `three@0.181.2`。交互入口为 http://127.0.0.1:8080/calibration 。浏览器和本地 API 共享一个编辑会话。先 GET /api/calibration/state，确认 asset、revision、saved、regions、joints。用户正编辑时不要切换、丢弃或回退其修改。向 /api/calibration/command POST 单条 JSON，额外带上刚读取的 revision。遇到 409 时重新读取并核对，不能盲目重放。GET /api/calibration/assets 列出 outputs 下可用原型，open 使用其中的相对路径。区域 ids 与 w 分别为小端 uint32 和 float32 的 Base64 数组。
 
-批处理在独立会话执行 `python -m openhuman.calibration edit 原型目录 新版本父目录 命令.json --views`，读取 JSON 命令数组。成功后输出独立候选路径，带 --views 时再生成八视角图。批处理不带 revision，不发送 open、save 或 validate。命令示例仅供格式参考，实际坐标必须通过观察目标取得。
+批处理在独立会话执行 `python -m metacha_creature_calibration edit 原型目录 新版本父目录 命令.json --views`，读取 JSON 命令数组。成功后输出独立候选路径，带 --views 时再生成八视角图。批处理不带 revision，不发送 open、save 或 validate。命令示例仅供格式参考，实际坐标必须通过观察目标取得。
 
 ```json
 [

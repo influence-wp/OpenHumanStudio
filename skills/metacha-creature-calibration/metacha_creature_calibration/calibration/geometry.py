@@ -1,0 +1,89 @@
+"""Local geometry evidence. Proper crossings exclude shared edges and coplanar contact."""
+import numpy as np
+from scipy.spatial import cKDTree
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
+
+from .checks import region_weights, rest_positions
+
+
+def crossings(vertices, faces):
+    tri = vertices[faces].astype(float)
+    lo, hi = tri.min(1), tri.max(1)
+    center, radius = (lo+hi)/2, np.linalg.norm(hi-lo, axis=1)/2
+    groups = np.frexp(radius)[1]
+    hits = []
+    tree = cKDTree(center)
+    for group in np.unique(groups):
+        subset = np.flatnonzero(groups == group)
+        # Query smaller neighbors once per pair. Exact AABB filter before edge tests.
+        for start in range(0, len(subset), 2048):
+            ids = subset[start:start+2048]
+            near = tree.query_ball_point(center[ids], radius[ids]*2)
+            i = np.repeat(ids, [len(x) for x in near])
+            j = np.concatenate(near)
+            valid = ((radius[j] < radius[i]) | ((radius[j] == radius[i]) & (j < i)))
+            valid &= ((hi[i] >= lo[j]) & (lo[i] <= hi[j])).all(1)
+            i, j = i[valid], j[valid]
+            valid = ~(faces[i, :, None] == faces[j, None, :]).any((1, 2))
+            i, j = i[valid], j[valid]
+            hit = np.zeros(len(i), bool)
+            for a, b in ((i, j), (j, i)):
+                p = tri[a]
+                o, u, v = tri[b].transpose(1, 0, 2)
+                u, v = u-o, v-o
+                d = p - np.roll(p, 1, axis=1)
+                l = p - o[:, None]
+                n, g = np.cross(u, v)[:, None], np.cross(l, d)
+                det = (n*d).sum(2)
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    x = -(g*v[:, None]).sum(2)/det
+                    y = (g*u[:, None]).sum(2)/det
+                    t = (n*l).sum(2)/det
+                    hit |= ((x > 1e-6) & (y > 1e-6) & (x+y < 1-1e-6) & (t > 1e-6) & (t < 1-1e-6)).any(1)
+            hits.extend(np.stack([i[hit], j[hit]], 1).tolist())
+    return hits
+
+
+def inspect_geometry(arch):
+    v, f, sk = arch.vertices, arch.faces, arch.skeleton
+    w = region_weights(arch)
+    edges = np.vstack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    graph = csr_matrix((np.ones(len(edges)), edges.T), shape=(len(v), len(v)))
+    stats = {}
+    for k, region in enumerate(arch.regions):
+        values = w[:, k]
+        active = (values > 0) & (values >= .5*values.max())
+        jump = np.abs(w[edges[:, 0], k] - w[edges[:, 1], k])
+        stats[region.name] = dict(components=connected_components(graph[active][:, active], directed=False)[0],
+                                  coverage=float((values >= .05).mean()),
+                                  tail_mass=float(values[values < .05].sum() / max(values.sum(), 1e-12)),
+                                  peak_jump=float(jump.max()), edge=edges[jump.argmax()].tolist())
+    drift = {}
+    if sk is not None:
+        joints = rest_positions(sk)
+        drift = {sk.joint_names[i]: float(np.linalg.norm(joints[i]-v[j]))
+                 for i, j in sk.surface_joint_vertex_map.items()}
+    a, b, c = v[f].transpose(1, 0, 2)
+    n = np.cross(b-a, c-a)
+    # Translate each subtree by 10% of its proximal segment using the actual bind weights.
+    probes = {}
+    if sk is not None and arch.default_skin_weights is not None:
+        sw = arch.default_skin_weights.copy()
+        for i in reversed(range(1, sk.num_joints)):
+            sw[:, sk.parent_indices[i]] += sw[:, i]
+        for i in sk.core_joint_indices or range(sk.num_joints):
+            if not i:
+                continue
+            segment = joints[i] - joints[sk.parent_indices[i]]
+            if np.linalg.norm(segment) < 1e-8:
+                continue
+            counts = []
+            for sign in (-1, 1):
+                q = v + (.1*sign*segment) * sw[:, i, None]
+                p, r, t = q[f].transpose(1, 0, 2)
+                counts.append(int(((np.cross(r-p, t-p)*n).sum(1) < 0).sum()))
+            probes[sk.joint_names[i]] = counts
+    return dict(uncovered=int((w.sum(1) == 0).sum()), regions=stats,
+                surface_drift=drift, reversed_normals=probes, crossings=crossings(v, f),
+                degenerate_faces=np.flatnonzero(np.linalg.norm(n, axis=1) == 0).tolist())

@@ -6,12 +6,13 @@ import trimesh
 from PIL import Image, ImageColor
 
 from openhuman.calibration.checks import fingerprint, validate_plan
-from openhuman.calibration.experience import nearest, remember
+from metacha_creature_calibration.calibration.experience import nearest, remember
 from openhuman.calibration.geometry import crossings
 from openhuman.calibration.feedback import evaluate_cases
-from openhuman.calibration.propose import generate, pick
-from openhuman.calibration.views import BONE_LAYERS, VIEWS, render
-from openhuman.calibration.workflow import prepare, require_review, review
+from metacha_creature_calibration.calibration.propose import generate, pick
+from metacha_creature_calibration.calibration.views import BONE_LAYERS, VIEWS, render
+from openhuman.calibration.workflow import require_review
+from metacha_creature_calibration.calibration.workflow import prepare, review
 from openhuman.core.specs import ArchetypeSpec
 from openhuman.datasets.base import BodyDataset, BodySample, CustomFolderLoader
 from openhuman.trainer import BodyTrainer, BodyTrainConfig
@@ -125,3 +126,50 @@ def test_crossing_and_cache_identity():
     v[3:, 2] += 2
     assert not crossings(v, f)
     assert key != fingerprint(v, f)
+
+
+def test_paired_handoff_and_mismatched_manifest(creature, tmp_path):
+    from copy import deepcopy
+    from openhuman.calibration import component
+    from openhuman.calibration.workflow import require_pair
+    from openhuman.datasets.base import FaceDataset, FaceSample
+    from scripts.train_metacha import load_pair, validate_pair
+
+    # Producer receives an external registered dataset and emits only files.
+    src = tmp_path / "registered"
+    head = deepcopy(creature.archetype)
+    head.domain = "face"
+    head.body_vertex_indices = np.arange(head.num_vertices, dtype=np.int32)
+    head.attachment_weights = np.ones(head.num_vertices, dtype=np.float32)
+    samples = [FaceSample(s.sample_id, s.neutral_vertices, s.world_joints) for s in creature.samples]
+    CustomFolderLoader.save_body(creature, src / "body")
+    CustomFolderLoader.save_face(FaceDataset(head, samples), src / "face")
+    metadata = {"source": "fixture"}
+    (src / "registration.json").write_text(json.dumps(metadata))
+
+    root = tmp_path / "out"
+    paired = component("calibration.paired")
+    paired.prepare_pair(root, "custom", None, src)
+    with pytest.raises(FileExistsError):
+        paired.prepare_pair(root, "custom", None, src)
+    reports = root / "calibration"
+    body, face = load_pair(root / "dataset")
+    for part in ("body", "face"):
+        review(reports / part, "PASS", "Synthetic paired fixture")
+    require_pair(body, face, reports, metadata)
+    with pytest.raises(ValueError, match="bundle"):
+        require_pair(body, face, reports, {"source": "changed"})
+
+    manifest = reports / "pair.json"
+    manifest.unlink()
+    with pytest.raises(ValueError, match="bundle"):
+        require_pair(body, face, reports, metadata)
+    for check in (paired.validate_pair, validate_pair):
+        face.samples.reverse()
+        with pytest.raises(ValueError, match="identities"):
+            check(body, face)
+        face.samples.reverse()
+        face.samples[0].neutral_vertices[0, 1] += .02
+        with pytest.raises(ValueError, match="Unregistered"):
+            check(body, face)
+        face.samples[0].neutral_vertices[0, 1] -= .02

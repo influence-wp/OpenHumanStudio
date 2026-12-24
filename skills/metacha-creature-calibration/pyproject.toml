@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "metacha-creature-calibration"
+version = "0.1.0"
+description = "Standalone character rigging, skinning checks and pre-training calibration"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24", "scipy>=1.11", "torch>=2.1", "trimesh>=4.0",
+    "Pillow>=9.0", "fastapi>=0.110", "uvicorn>=0.27",
+]
+
+[project.optional-dependencies]
+anny = ["anny>=0.6.2"]
+test = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+metacha-creature-calibration = "metacha_creature_calibration.calibration.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["metacha_creature_calibration*"]
+
+[tool.setuptools.package-data]
+"metacha_creature_calibration.studio_app" = ["static/*"]

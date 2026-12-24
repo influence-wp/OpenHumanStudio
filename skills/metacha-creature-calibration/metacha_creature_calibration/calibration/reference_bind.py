@@ -123,8 +123,8 @@ def _peer(name):
 
 def bind_humanoid(arch, guesses, points, reference):
     if reference is None:
-        reference = next((Path(__file__).resolve().parents[2]/"benchmarks/humanoit_home").rglob("form-v1.bin"), None)
-    if not reference:
+        reference = Path("assets/form-v1.bin")
+    if not Path(reference).is_file():
         raise ValueError("Provide a MetaHuman form-v1.bin with --reference or use visual annotations")
     t = AuxRigTemplate.from_metahuman_form_bin(reference)
     frame = np.eye(3, dtype=np.float32)

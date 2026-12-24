@@ -4,6 +4,30 @@
 
 架构与数学算法全面参考 UE 5.9 MetaHuman CoreTechLib（`BodyShapeEditor`、`BodyJointEstimator`、`SparseMatrixPCA`、`RBFLogic`、`TwistSwingLogic`、`PatchBlendModel`、`RigCalibrationCore/GeneCode`、`RigMorphModule`、`RigLogic`），但所有拓扑、骨架、区域权重、测量轮廓和控制曲线图均通过 `ArchetypeSpec` 外部声明，可任意替换为你的私有数据。
 
+## MetaCha 标定与训练
+
+[`/metacha-creature-calibration`](skills/metacha-creature-calibration/SKILL.md) 位于同一个 Git 仓库，拥有独立的 Python 包、命令行、标定编辑器和测试。可以单独复制整个 [Skill 目录](skills/metacha-creature-calibration) 并安装。它负责静态网格初始绑定、蒙皮检查、区域与骨骼标定、身脸配准审查。MetaCha 负责训练、测量和捏形。
+
+从源码运行时，准备步骤优先使用仓库内的 Skill。已安装的训练器也可以只接收 [文件包](skills/metacha-creature-calibration/references/handoff.md)，训练和捏形都无需安装 Skill。以下命令在项目根目录执行。
+
+```shell
+python -m pip install -e ".[datasets,dev]"
+python -m scripts.train_metacha prepare --profile anny
+python -m scripts.train_metacha prepare --profile smal --smal-dir data/SMAL
+```
+
+分别打开 `outputs/metacha/<profile>/calibration/{body,face}/report.html`，按 [审查步骤](skills/metacha-creature-calibration/SKILL.md) 记录身体和头部的实际证据。源码工作区可用 `python -m openhuman.calibration review 报告目录 "实际审查证据" PASS`。修改过的身份或原型用 `python -m scripts.train_metacha calibrate --profile 名称` 重建报告并重新复核。
+
+两份审查通过后，训练器检查 `metacha.pair/1` 清单及输入指纹。在单独训练机上可将整个标定目录放到 `outputs/metacha/<profile>/` 后从这一步开始。
+
+```shell
+python -m scripts.train_metacha train --profile anny
+python -m scripts.train_metacha train --profile smal
+python -m openhuman.studio_app.server
+```
+
+打开 [MetaCha](http://127.0.0.1:8080/) 可切换已训练的模型，默认选择人体。存在 Skill 时可在同一端口打开 [标定编辑器](http://127.0.0.1:8080/calibration)。独立运行标定页时执行 `metacha-creature-calibration studio --workspace .`。
+
 ## 目录结构
 
 - `openhuman/core/` — 通用可微 Rig 内核（`OpenRigLogic`、`BodyModel`、`PatchBlendModel`、`JointEstimator`、`SparseMatrixPCA`、`GeneCodeCalibrator`、`VolumetricGridMorpher`、`deformation_transfer`）

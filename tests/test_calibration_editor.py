@@ -4,7 +4,7 @@ import pytest
 import trimesh
 
 from openhuman.calibration.checks import region_weights
-from openhuman.calibration.editor import CalibrationEditor
+from metacha_creature_calibration.calibration.editor import CalibrationEditor
 from openhuman.core.specs import ArchetypeSpec, PatchSpec
 from openhuman.studio_app.calibration import calibration_routes
 

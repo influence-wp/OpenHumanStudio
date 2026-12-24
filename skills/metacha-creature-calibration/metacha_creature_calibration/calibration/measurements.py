@@ -1,10 +1,69 @@
 """Source-dependent measurements. Circumferences follow connected triangle cuts."""
 import numpy as np
 
-from ..core.body_model import compute_measurement_np
+from typing import Dict, Optional
 from ..core.specs import MeasurementContourSpec
 from .checks import rest_positions
 from .identity import ground_quadruped, identity_weights, symmetric
+
+
+def _eval_contour_points_np(
+    vertices: np.ndarray,
+    spec: MeasurementContourSpec,
+    v_map: Optional[Dict[int, int]] = None,
+) -> Optional[np.ndarray]:
+    """Fast NumPy barycentric edge_samples / vertex_indices point evaluator."""
+    if spec.triangle_samples:
+        ids, weights = zip(*spec.triangle_samples)
+        if v_map is not None:
+            ids = [[v_map[i] for i in face] for face in ids]
+        return np.einsum("ij,ijc->ic", np.asarray(weights, dtype=vertices.dtype), vertices[list(ids)])
+    if spec.edge_samples:
+        if v_map is not None:
+            va = [v_map[s[0]] for s in spec.edge_samples]
+            vb = [v_map[s[1]] for s in spec.edge_samples]
+        else:
+            va = [s[0] for s in spec.edge_samples]
+            vb = [s[1] for s in spec.edge_samples]
+        alpha = np.asarray([s[2] for s in spec.edge_samples], dtype=vertices.dtype)[:, None]
+        return alpha * vertices[va] + (1.0 - alpha) * vertices[vb]
+    if spec.vertex_indices:
+        idx = [v_map[vi] for vi in spec.vertex_indices] if v_map is not None else spec.vertex_indices
+        return vertices[idx]
+    return None
+
+
+def compute_measurement_np(
+    vertices: np.ndarray,
+    spec: MeasurementContourSpec,
+    raw_controls: Optional[np.ndarray] = None,
+) -> float:
+    """Fast NumPy evaluation for all 5 UE 5.9 BodyMeasurement kinds."""
+    kind = spec.kind.lower()
+    if kind in ("height", "axis"):
+        ax = spec.axis
+        if len(spec.vertex_indices) >= 2:
+            v_lo, v_hi = spec.vertex_indices[0], spec.vertex_indices[1]
+            return float(vertices[v_hi, ax] - vertices[v_lo, ax])
+        return float(vertices[:, ax].max() - vertices[:, ax].min())
+    if kind in ("distance", "indexed_line", "sampled_line"):
+        pts = _eval_contour_points_np(vertices, spec)
+        if pts is None or len(pts) < 2:
+            return 0.0
+        return float(np.linalg.norm(pts[1:] - pts[:-1], axis=1).sum())
+    if kind == "circumference":
+        pts = _eval_contour_points_np(vertices, spec)
+        if pts is None or len(pts) < 3:
+            return 0.0
+        nxt = np.roll(pts, -1, axis=0)
+        return float(np.linalg.norm(nxt - pts, axis=1).sum())
+    if kind == "semantic":
+        if raw_controls is None or not spec.semantic_weights:
+            return float(spec.semantic_bias)
+        w = np.asarray(spec.semantic_weights, dtype=np.float32)
+        n = min(w.size, raw_controls.size)
+        return float(spec.semantic_bias + float(np.dot(raw_controls[:n], w[:n])))
+    raise ValueError(f"Unknown measurement kind: {spec.kind}")
 
 
 def plane_loop(v, f, origin, normal):
@@ -120,7 +179,10 @@ def calibrate_measurements(dataset, evaluation, info):
     animal = arch.character_type == "creature"
     arch.measurements = (_animal if animal else _human)(arch, j)
     arch.scale_measurement = "Withers Height" if animal else "Height"
-    arch.identity_weights = identity_weights(arch, .038 if animal else .019)
+    shafts = ({f"{end}_{part}_{side}" for end in ("fore", "hind")
+               for part in ("upper", "lower", "pastern") for side in "lr"} if animal else
+              {r for r, limit in arch.joint_plan.limits.items() if limit == 1})
+    arch.identity_weights = identity_weights(arch, .038 if animal else .019, shafts)
     height = next(m for m in arch.measurements if m.name == arch.scale_measurement)
     rows = dataset.samples + evaluation
     names = arch.skeleton.joint_names

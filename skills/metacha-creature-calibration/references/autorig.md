@@ -7,7 +7,7 @@
 先用 `cal views mesh.obj outputs/calibration/source --up Y` 检查网格朝向、体型、分叉和连通性。单个静态三角网格使用新的输出目录。
 
 - 常规 A/T 姿人形或近直线的细长单链可执行 `cal autorig mesh.obj outputs/calibration/bind01 --up Y`。支持 Y 向上、+Z 朝前或 Z 向上、−Y 朝前。X 为横轴。可显式指定 `--profile humanoid` 或 `--profile chain`。已有骨架的资产应保存原始绑定。
-- 对常规人形，自动读取本地 MetaHuman 的 `form-v1.bin`，也可用 `--reference 路径` 指定。先根据目标截面估计肩、肘、腕及下肢方向，再对齐参考骨架并做双向表面配准。检查肩峰下的关节深度、肘部折点、髋中心、膝高及踝中心。仅按身高比例生成的位置不能作为最终骨点。细长单链沿最大跨度轴取六个截面，不套用人形资产。
+- 对常规人形，用 `--reference 文件路径` 提供本地可用的 MetaHuman `form-v1.bin`，也可将文件放在当前工作目录的 `assets/form-v1.bin`。未提供文件时改用多视角标记方式。先根据目标截面估计肩、肘、腕及下肢方向，再对齐参考骨架并做双向表面配准。检查肩峰下的关节深度、肘部折点、髋中心、膝高及踝中心。仅按身高比例生成的位置不能作为最终骨点。细长单链沿最大跨度轴取六个截面，不套用人形资产。
 - 比例异常、弯曲长尾、四足、翼类和复杂分叉按 [多视角重建](visual.md) 前三步制作标记，执行 `cal autorig mesh.obj outputs/calibration/bind02 --up Y --annotations landmarks.json`。每个连通分量需有标记，至少有一条三关节链。核对第一子节点是否代表主方向。不要用人形模板强行覆盖其他物种。
 
 ## 骨骼和权重

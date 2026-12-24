@@ -1,15 +1,10 @@
-"""Review an immutable set of calibration inputs before fitting."""
+"""Verify the portable review and dataset signatures without importing the producer."""
 import json
 from pathlib import Path
 
 import numpy as np
 
-from ..core.validator import DatasetValidator
-from .checks import fingerprint, validate_plan
-from .geometry import crossings, inspect_geometry
-from .identity import eye_components, separate_contacts
-from .views import render
-from .report import export_html
+from .checks import fingerprint
 
 
 def write_json(path, value):
@@ -29,57 +24,6 @@ def snapshot_key(out):
                          for name in ("archetype_meta.json", "archetype_geo.npz")])
 
 
-def prepare(dataset, directory):
-    out = Path(directory)
-    out.mkdir(parents=True, exist_ok=True)
-    arch = dataset.archetype
-    validate_plan(arch)
-    validate = (DatasetValidator.validate_face_dataset if arch.domain == "face"
-                else DatasetValidator.validate_body_dataset)
-    validate(dataset).raise_if_invalid()
-    if not arch.regions or arch.default_skin_weights is None:
-        raise ValueError("Provide regions and skin weights before review")
-    for sample in dataset.samples:
-        if sample.world_joints is not None and not np.isfinite(sample.world_joints).all():
-            raise ValueError(f"Invalid joint data for {sample.sample_id}")
-    arch.save(out / "archetype")
-    geometry = inspect_geometry(arch)
-    if arch.joint_plan and ("bd_breast_body_l" in arch.skeleton.joint_names
-                            or any(name.startswith("bd_") and name.endswith("_bend") for name in arch.joint_plan.followers)):
-        from .rig_audit import audit
-        geometry["rig"] = audit(arch, out)
-    render(arch, out / "views")
-    checks = []
-    eyes = eye_components(arch)
-    def inspect_contacts(pairs):
-        physical = separate_contacts(pairs, eyes)
-        return dict(crossings=physical, eye_contacts=len(pairs) - len(physical))
-    geometry.update(inspect_contacts(geometry["crossings"]))
-    for sample in dataset.samples:
-        pairs = crossings(sample.neutral_vertices, arch.faces)
-        checks.append(dict(id=sample.sample_id, **inspect_contacts(pairs)))
-    invalid = (geometry["uncovered"] or geometry["degenerate_faces"]
-               or geometry.get("rig", {}).get("status") == "FAIL")
-    report = dict(status="FAIL" if invalid else "REVIEW", signature=signature(dataset),
-                  snapshot=snapshot_key(out), geometry=geometry, samples=checks)
-    write_json(out / "report.json", report)
-    export_html(out, report)
-    return report
-
-
-def review(directory, decision, evidence):
-    out = Path(directory)
-    report = json.loads(read_json(out / "report.json"))
-    if report["snapshot"] != snapshot_key(out):
-        raise ValueError("Edited snapshot requires new calibration")
-    if report["status"] == "FAIL" or decision not in ("PASS", "REVIEW", "FAIL"):
-        raise ValueError("Calibration has unresolved structural errors or invalid decision")
-    if not evidence.strip():
-        raise ValueError("Record visual and geometric findings")
-    export_html(out, dict(report, status=decision, evidence=evidence))
-    write_json(out / "review.json", dict(status=decision, report=fingerprint(report), evidence=evidence))
-
-
 def require_review(dataset, directory):
     if directory is None:
         raise ValueError("Calibrated assets require a reviewed calibration directory")
@@ -91,3 +35,19 @@ def require_review(dataset, directory):
             or report["snapshot"] != snapshot_key(out)
             or report["signature"] != signature(dataset)):
         raise ValueError("Calibration is stale or has not passed review")
+
+
+def require_pair(body, face, directory, metadata):
+    directory = Path(directory)
+    ids = []
+    for name, ds in (("body", body), ("face", face)):
+        require_review(ds, directory / name)
+        ids.append(json.loads(read_json(directory / name / "report.json")).get("bundle"))
+    manifest = directory / "pair.json"
+    if not any(ids) and not manifest.exists():
+        return  # Legacy, individually reviewed assets.
+    expected = dict(format="metacha.pair/1", body=signature(body), face=signature(face),
+                    metadata=fingerprint(metadata))
+    if (not manifest.is_file() or json.loads(read_json(manifest)) != expected
+            or ids != [fingerprint(expected)] * 2):
+        raise ValueError("Mismatched calibration bundle or registration metadata")
