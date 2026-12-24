@@ -15,9 +15,8 @@ Features:
    skinning weights (exact partition of unity).
 3. Exact Plane-Triangle Barycentric Contour Slicing (`edge_samples`) for all 26 MetaHuman
    measurements — razor-smooth, zero-sawtooth planar circumference rings & surface arcs!
-4. Real 600,000-scan Non-Linear Pose Correctives (`MHRPoseCorrectivesModel`: 3,000 sparse
-   neural pose blendshapes) used as Ground-Truth ROM pose frames to distill real scan-trained
-   muscle/joint volume preservation directly into our real-time UE 5.9 RBF + Helper Bones!
+4. Optional source ROM frames provide reference surfaces for skin fitting.
+   The body archetype contains no pose drivers.
 """
 
 from __future__ import annotations
@@ -32,18 +31,14 @@ import torch.nn as nn
 from ..core.skinning import (
     euler_xyz_to_matrix,
     matrix_to_euler_xyz,
-    matrix_to_quaternion,
     orient_skeleton_metahuman,
 )
 from ..core.specs import (
     ArchetypeSpec,
     MeasurementContourSpec,
     PatchSpec,
-    RBFSolverSpec,
-    RigSchema,
     SkeletonProportionSpec,
     SkeletonSpec,
-    TwistSwingSpec,
 )
 from .base import BodyDataset, BodySample
 
@@ -1165,8 +1160,8 @@ def _mhr_rig_name(name: str) -> str:
     return "bd_" + name
 
 
-class MHRBodyAdapter:
-    """Production Meta MHR v1.2.2 Body Dataset Adapter (18.4k verts, 139 bones, real 600k-scan pose correctives)."""
+class MetachaBodyAdapter:
+    """Build metacha training samples from upstream MHR assets."""
 
     @classmethod
     def sample_body_dataset(
@@ -1198,7 +1193,7 @@ class MHRBodyAdapter:
             / "benchmarks" / "humanoit_home" / "PrivateAssets" / "Companion" / "Packages"
             / "character-5.9" / "body" / "Runtime" / "epic" / "form-v1.bin"
         )
-        transfer_cache = Path(asset_dir) / "mh_aux_transfer_cache_v1.npz"
+        transfer_cache = Path(asset_dir) / "mh_aux_transfer_cache_v2.npz"
         transferred_mh_regions: Optional[Dict[str, np.ndarray]] = None
         if default_mh_bin.exists():
             from ..rigger.aux_rig_transfer import AuxRigTemplate, AuxRigTransfer
@@ -1326,66 +1321,9 @@ class MHRBodyAdapter:
             Rl = Rj.T @ Rw @ Rj
             return matrix_to_euler_xyz(torch.tensor(Rl, dtype=torch.float32)).numpy().astype(np.float32)
 
-        # Twist-Swing specs targeting MHR's native multi-segment twist chains (local X is now strictly along the bone!)
-        jmap = {n: i for i, n in enumerate(joint_names)}
-        twist_swings: List[TwistSwingSpec] = []
-        for drv, out_list, weights, nm in [
-            ("l_lowarm", ["l_lowarm_twist1_proc", "l_lowarm_twist2_proc", "l_lowarm_twist3_proc", "l_lowarm_twist4_proc"], [0.2, 0.4, 0.6, 0.8], "l_forearm_twist"),
-            ("r_lowarm", ["r_lowarm_twist1_proc", "r_lowarm_twist2_proc", "r_lowarm_twist3_proc", "r_lowarm_twist4_proc"], [0.2, 0.4, 0.6, 0.8], "r_forearm_twist"),
-            ("l_uparm",  ["l_uparm_twist1_proc", "l_uparm_twist2_proc", "l_uparm_twist3_proc"], [0.25, 0.5, 0.75], "l_upperarm_twist"),
-            ("r_uparm",  ["r_uparm_twist1_proc", "r_uparm_twist2_proc", "r_uparm_twist3_proc"], [0.25, 0.5, 0.75], "r_upperarm_twist"),
-        ]:
-            outs = [jmap[o] for o in out_list if o in jmap]
-            if drv in jmap and outs:
-                twist_swings.append(
-                    TwistSwingSpec(nm, jmap[drv], "x", outs, weights[: len(outs)], [0.0] * len(outs))
-                )
-
-        # Bilateral 5-Solver Quaternion RBF (12 channels: L/R Shoulder + L Elbow + L/R Hip),
-        # expressed strictly in each driver joint's MetaHuman oriented local frame!
-        q_rest = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32)
-        def _q_loc(j_name: str, w_eul_list: List[float]) -> np.ndarray:
-            e_loc = _world_delta_to_oriented_local(jmap[j_name], np.array(w_eul_list, dtype=np.float32))
-            return matrix_to_quaternion(euler_xyz_to_matrix(torch.tensor(e_loc))).numpy()
-
-        q_arm_l_up = _q_loc("l_uparm", [0.0, 0.0, 1.05])
-        q_arm_l_fwd = _q_loc("l_uparm", [0.0, 1.0, 0.0])
-        q_arm_r_up = _q_loc("r_uparm", [0.0, 0.0, -1.05])
-        q_arm_r_fwd = _q_loc("r_uparm", [0.0, -1.0, 0.0])
-        q_elb_l_bend = _q_loc("l_lowarm", [0.0, -1.35, 0.0])
-        q_leg_l_up = _q_loc("l_upleg", [-1.0, 0.0, 0.0])
-        q_leg_r_up = _q_loc("r_upleg", [-1.0, 0.0, 0.0])
-
-        rbf_solvers: List[RBFSolverSpec] = []
-        ctrl_off = 0
-        for s_name, drv_n, pnames_s, qs, rad in [
-            ("upperarm_l_rbf", "l_uparm", ["rest", "arm_l_up", "arm_l_fwd"], [q_rest, q_arm_l_up, q_arm_l_fwd], 1.05),
-            ("upperarm_r_rbf", "r_uparm", ["rest", "arm_r_up", "arm_r_fwd"], [q_rest, q_arm_r_up, q_arm_r_fwd], 1.05),
-            ("elbow_l_rbf", "l_lowarm", ["rest", "elbow_l_bend"], [q_rest, q_elb_l_bend], 1.15),
-            ("thigh_l_rbf", "l_upleg", ["rest", "leg_l_up"], [q_rest, q_leg_l_up], 1.05),
-            ("thigh_r_rbf", "r_upleg", ["rest", "leg_r_up"], [q_rest, q_leg_r_up], 1.05),
-        ]:
-            if drv_n in jmap:
-                n_p = len(pnames_s)
-                rbf_solvers.append(
-                    RBFSolverSpec(
-                        s_name,
-                        [jmap[drv_n]],
-                        pnames_s,
-                        np.stack([[q] for q in qs], axis=0).astype(np.float32),
-                        list(range(ctrl_off, ctrl_off + n_p)),
-                        radius=rad,
-                        kernel="gaussian",
-                        solver_type="interpolative",
-                        automatic_radius=False,
-                    )
-                )
-                ctrl_off += n_p
-
-        rig_schema = RigSchema(rbf_solvers=rbf_solvers, twist_swings=twist_swings)
-
         # Skeleton proportions for explicit BodyAttribute::Skeleton editing
         # In MetaHuman X-down-bone frames, local X (axis 0) is strictly along every bone chain!
+        jmap = {n: i for i, n in enumerate(joint_names)}
         skel_props = [
             SkeletonProportionSpec("spine_length", [jmap[n] for n in ("c_spine2", "c_spine3", "c_neck") if n in jmap], [0], 0.82, 1.22),
             SkeletonProportionSpec("neck_length", [jmap[n] for n in ("c_head",) if n in jmap], [0], 0.80, 1.25),
@@ -1400,8 +1338,11 @@ class MHRBodyAdapter:
             "right_hand": int(np.argmin(base_v[:, 0])),
         }
 
+        from ..calibration.humanoid import metacha_plan
         archetype = ArchetypeSpec(
-            name="meta_mhr_lod1_v3",
+            joint_plan=metacha_plan(skeleton),
+            staged_solver=True,
+            name="metacha_lod1_v3",
             domain="body",
             up_axis="Y",
             character_type="humanoid",
@@ -1410,7 +1351,6 @@ class MHRBodyAdapter:
             faces=faces,
             skeleton=skeleton,
             default_skin_weights=skin_w,
-            rig_schema=rig_schema,
             regions=regions,
             measurements=measurements,
             skeleton_proportions=skel_props,
@@ -1649,3 +1589,7 @@ class MHRBodyAdapter:
             )
 
         return BodyDataset(archetype=archetype, samples=samples)
+
+
+# Compatibility with existing training scripts.
+MHRBodyAdapter = MetachaBodyAdapter

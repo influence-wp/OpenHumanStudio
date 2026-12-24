@@ -104,7 +104,9 @@ class PatchBlendModel(nn.Module):
         self.register_buffer("nbr_src", torch.tensor(nbr_src, dtype=torch.long))
         self.register_buffer("nbr_dst", torch.tensor(nbr_dst, dtype=torch.long))
         self.register_buffer("nbr_inv_deg", torch.tensor(inv_deg, dtype=torch.float32))
-        self._eyeball_groups = self._detect_eyeball_groups(base_packed, archetype, self.num_joints)
+        # Registered heads already include the lids and their measured eye surfaces.
+        self._eyeball_groups = (self._detect_eyeball_groups(base_packed, archetype, self.num_joints)
+                                if archetype.body_vertex_indices is None else [])
 
     @staticmethod
     def _build_boundary_smoother(
@@ -351,7 +353,10 @@ class PatchBlendModel(nn.Module):
 
         # 1) Displacement-field seam smoothing (zero-cost at neutral, prevents patch-boundary folding!)
         dv = verts - base_v
-        if float(torch.max(torch.abs(dv)).item()) > 1e-6 and self.nbr_src.numel() > 0:
+        # Registered partitions are already blended in displacement space. Diffusing the
+        # result again across thin cavities moves their two walls by different amounts.
+        if (self.archetype.body_vertex_indices is None and self.nbr_src.numel() > 0
+                and float(torch.max(torch.abs(dv)).item()) > 1e-6):
             bm = self.seam_smooth_mask.unsqueeze(-1)  # (V, 1)
             inv_d = self.nbr_inv_deg.unsqueeze(-1)
             for _ in range(3):
@@ -497,6 +502,10 @@ class PatchBlendModel(nn.Module):
         """Interactive patch gizmo translation with optional L/R symmetry."""
         idx = self.patch_names.index(patch_name)
         d = np.asarray(delta_xyz, dtype=np.float32)
+        if (symmetric and self.archetype.body_vertex_indices is not None
+                and self.patches[idx].symmetric_partner in (None, "", patch_name)):
+            d = d.copy()
+            d[0] = 0.
         state.translations[idx] = state.translations[idx] + d
         if symmetric and self.patches[idx].symmetric_partner:
             p_name = self.patches[idx].symmetric_partner

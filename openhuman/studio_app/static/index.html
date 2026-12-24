@@ -267,6 +267,7 @@
       <div class="brand-acts">
         <button class="mini-btn" onclick="triggerUndo()" title="撤销上一步 (Ctrl+Z)">↩ 撤销</button>
         <a class="mini-btn" href="/docs-spec" target="_blank">白皮书 ↗</a>
+        <a class="mini-btn" href="/calibration" target="_blank">生物标定</a>
       </div>
     </div>
 
@@ -386,17 +387,15 @@
         </div>
       </div>
 
-      <!-- Body Tab 4: Pose / RBF / Skinning / Conform & Export -->
+      <!-- Body Tab 4: Pose / Skinning / Conform & Export -->
       <div id="bsub-rig" style="display:none; flex-direction:column; gap:7px;">
         <div class="card anim-card">
-          <h2>1. 骨骼姿态 + RBF &amp; Twist-Swing</h2>
+          <h2>1. 骨骼姿态预览（FK / LBS）</h2>
           <div class="slider-row"><span>左臂抬起</span><input id="p-arm-l" type="range" min="-0.4" max="1.4" step="0.02" value="0" oninput="pushBodyPose()" /><span class="slider-val" id="p-arm-l-v">0.00</span></div>
           <div class="slider-row"><span>右臂抬起</span><input id="p-arm-r" type="range" min="-0.4" max="1.4" step="0.02" value="0" oninput="pushBodyPose()" /><span class="slider-val" id="p-arm-r-v">0.00</span></div>
           <div class="slider-row"><span>左肘弯曲</span><input id="p-elb-l" type="range" min="-1.8" max="0.2" step="0.02" value="0" oninput="pushBodyPose()" /><span class="slider-val" id="p-elb-l-v">0.00</span></div>
           <div class="slider-row"><span>左腿前抬</span><input id="p-leg-l" type="range" min="-0.3" max="1.2" step="0.02" value="0" oninput="pushBodyPose()" /><span class="slider-val" id="p-leg-l-v">0.00</span></div>
           <div class="slider-row"><span>脊柱扭转</span><input id="p-spine" type="range" min="-0.7" max="0.7" step="0.02" value="0" oninput="pushBodyPose()" /><span class="slider-val" id="p-spine-v">0.00</span></div>
-          <div class="slider-row"><span>RBF 矫正增益</span><input id="p-rbf" type="range" min="0" max="2.0" step="0.05" value="1" oninput="pushBodyPose()" /><span class="slider-val" id="p-rbf-v">1.00</span></div>
-          <div class="chk-row"><input type="checkbox" id="p-ts" checked onchange="pushBodyPose()" /><label for="p-ts">启用 Twist-Swing 扭转防糖果纸拧结</label></div>
         </div>
         <div class="card">
           <h2>2. 蒙皮 SparseMatrixPCA 热力图</h2>
@@ -1112,7 +1111,7 @@
       renderActivePropertyInspector();
       el.className = 'chip mode-pill ' + (isAnim ? 'mode-anim' : 'mode-sculpt');
       if (currentMode === 'body') {
-        const lbl = { params: 'Body：约束参数 (Auto-Pin)', sculpt: 'Body：比例与胸臀雕塑', regions: '身体分区 · ' + regionLabel(selectedRegion()), rig: 'Body：姿态 & RBF' }[bodySub];
+        const lbl = { params: 'Body：约束参数 (Auto-Pin)', sculpt: 'Body：比例与胸臀雕塑', regions: '身体分区 · ' + regionLabel(selectedRegion()), rig: 'Body：姿态预览' }[bodySub];
         el.textContent = lbl || 'Body';
       } else if (currentMode === 'face') {
         const lbl = { sculpt: 'Face：3D关键点拖拽 (Markers)', patches: '脸部分区 · ' + regionLabel(selectedRegion()), teeth: 'Face：牙齿造型', animate: 'Face：表情与眼球追踪' }[faceSub];
@@ -2263,12 +2262,11 @@
       const body = {
         arm_l_raise: parseFloat(document.getElementById('p-arm-l').value), arm_r_raise: parseFloat(document.getElementById('p-arm-r').value),
         elbow_l_bend: parseFloat(document.getElementById('p-elb-l').value), leg_l_raise: parseFloat(document.getElementById('p-leg-l').value),
-        spine_twist: parseFloat(document.getElementById('p-spine').value), rbf_scale: parseFloat(document.getElementById('p-rbf').value),
-        enable_twist_swing: document.getElementById('p-ts').checked
+        spine_twist: parseFloat(document.getElementById('p-spine').value)
       };
       document.getElementById('p-arm-l-v').textContent = body.arm_l_raise.toFixed(2); document.getElementById('p-arm-r-v').textContent = body.arm_r_raise.toFixed(2);
       document.getElementById('p-elb-l-v').textContent = body.elbow_l_bend.toFixed(2); document.getElementById('p-leg-l-v').textContent = body.leg_l_raise.toFixed(2);
-      document.getElementById('p-spine-v').textContent = body.spine_twist.toFixed(2); document.getElementById('p-rbf-v').textContent = body.rbf_scale.toFixed(2);
+      document.getElementById('p-spine-v').textContent = body.spine_twist.toFixed(2);
       dispatchBinary('/api/body/pose', body, () => { if (showBoneAxes) refreshBoneAxes(); });
     };
 

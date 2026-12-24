@@ -57,6 +57,9 @@ class AuxRigTemplate:
     region_masks: Dict[str, np.ndarray] = field(default_factory=dict)  # name -> (V_src,) float32 [0,1]
     # Optional parametric global basis for Stage 2a coarse shape conform (e.g. MetaHuman form-v1.bin)
     global_vert_basis: Optional[np.ndarray] = None  # (V_src, 3, G) float32 meters
+    body_core: List[int] = field(default_factory=list)
+    surface_anchors: Dict[int, int] = field(default_factory=dict)
+    dependencies: Dict[int, list] = field(default_factory=dict)
 
     @classmethod
     def from_metahuman_form_bin(
@@ -211,6 +214,9 @@ class AuxRigTemplate:
             aux_parent_map=aux_parent_map,
             region_masks=region_masks,
             global_vert_basis=gv_basis,
+            body_core=[i for i, name in enumerate(jnames) if name in primary_set],
+            surface_anchors={j: v for v, j in hdr["surface"]},
+            dependencies=dict(hdr["dependent"]),
         )
 
 
@@ -602,11 +608,15 @@ class AuxRigTransfer:
         V_tgt, J_tgt = tgt_skin_weights.shape
         tgt_jmap = {n: i for i, n in enumerate(tgt_joint_names)}
 
-        # Fast disk cache reload when target mesh & template match!
+        from ..calibration.checks import fingerprint
+        key = fingerprint("transfer-v2", tmpl, tgt_vertices, tgt_faces, tgt_joints,
+                          tgt_joint_names, tgt_parents, tgt_skin_weights, landmark_pairs,
+                          parent_canonical_to_tgt, extra_helpers, max_aux_weight_per_vertex)
         if cache_path is not None and cache_path.exists() and not force_recompute:
             z = np.load(cache_path, allow_pickle=True)
             if (
-                int(z["V_tgt"]) == V_tgt
+                str(z.get("input_key", "")) == key
+                and int(z["V_tgt"]) == V_tgt
                 and int(z["J_tgt"]) == J_tgt
                 and str(z["tmpl_name"]) == tmpl.name
             ):
@@ -809,6 +819,7 @@ class AuxRigTransfer:
                 cache_path,
                 V_tgt=np.int32(V_tgt),
                 J_tgt=np.int32(J_tgt),
+                input_key=np.array(key),
                 tmpl_name=np.array(tmpl.name),
                 joint_names=np.array(ext_names, dtype=object),
                 parent_indices=np.array(ext_parents, dtype=np.int32),

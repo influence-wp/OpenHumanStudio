@@ -528,6 +528,18 @@ class OrganSpec:
 
 
 @dataclass
+class JointPlan:
+    """Structural translations keyed by their distal endpoints."""
+    owners: Dict[str, str] = field(default_factory=dict)
+    fixed: List[str] = field(default_factory=list)
+    limits: Dict[str, int] = field(default_factory=dict)
+    carriers: Dict[str, str] = field(default_factory=dict)
+    followers: Dict[str, str] = field(default_factory=dict)
+    correctives: List[str] = field(default_factory=list)
+    mirrors: Dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
 class ArchetypeSpec:
     """Complete topology-, skeleton-, and rig-agnostic archetype specification (v3.0 Dual-Track).
 
@@ -559,6 +571,15 @@ class ArchetypeSpec:
     locked_expression_joints: List[str] = field(default_factory=list)  # structural roots locked during RigLogic compile
     base_region_names: List[str] = field(default_factory=lambda: ["cranium"])  # regions kept untapered in Patch PCA
 
+    joint_plan: Optional[JointPlan] = None
+    staged_solver: bool = False
+    # A registered head shares these vertices with its full-body training set.
+    body_vertex_indices: Optional[np.ndarray] = None
+    attachment_weights: Optional[np.ndarray] = None
+    # For size-normalized identity training. Pose skinning continues to use the source weights.
+    scale_measurement: Optional[str] = None
+    identity_weights: Optional[np.ndarray] = None
+
     @property
     def num_vertices(self) -> int:
         return int(self.vertices.shape[0])
@@ -574,6 +595,9 @@ class ArchetypeSpec:
             "name": self.name,
             "domain": self.domain,
             "up_axis": self.up_axis,
+            "joint_plan": vars(self.joint_plan) if self.joint_plan else None,
+            "staged_solver": self.staged_solver,
+            "scale_measurement": self.scale_measurement,
             "character_type": self.character_type,
             "symmetry_mode": self.symmetry_mode,
             "skeleton": self.skeleton.to_dict() if self.skeleton else None,
@@ -599,8 +623,13 @@ class ArchetypeSpec:
             arrays["uvs"] = self.uvs.astype(np.float32)
         if self.default_skin_weights is not None:
             arrays["default_skin_weights"] = self.default_skin_weights.astype(np.float32)
+        if self.identity_weights is not None:
+            arrays["identity_weights"] = self.identity_weights.astype(np.float32)
         if self.symmetry_vertex_map is not None:
             arrays["symmetry_vertex_map"] = self.symmetry_vertex_map.astype(np.int32)
+        if self.body_vertex_indices is not None:
+            arrays["body_vertex_indices"] = self.body_vertex_indices.astype(np.int32)
+            arrays["attachment_weights"] = self.attachment_weights.astype(np.float32)
         for acc_name, (acc_v, acc_f) in self.accessories.items():
             arrays[f"acc_{acc_name}_v"] = acc_v.astype(np.float32)
             arrays[f"acc_{acc_name}_f"] = acc_f.astype(np.int32)
@@ -627,6 +656,8 @@ class ArchetypeSpec:
             uvs=geo["uvs"].astype(np.float32) if "uvs" in geo else None,
             skeleton=SkeletonSpec.from_dict(meta["skeleton"]) if meta.get("skeleton") else None,
             default_skin_weights=geo["default_skin_weights"].astype(np.float32) if "default_skin_weights" in geo else None,
+            identity_weights=geo["identity_weights"].astype(np.float32) if "identity_weights" in geo else None,
+            scale_measurement=meta.get("scale_measurement"),
             rig_schema=RigSchema.from_dict(meta["rig_schema"]) if meta.get("rig_schema") else None,
             regions=[PatchSpec.from_dict(r) for r in meta.get("regions", [])],
             measurements=[MeasurementContourSpec.from_dict(m) for m in meta.get("measurements", [])],
@@ -634,8 +665,12 @@ class ArchetypeSpec:
             expression_regions=[ExpressionRegionSpec.from_dict(er) for er in meta.get("expression_regions", [])],
             landmarks={k: int(v) for k, v in meta.get("landmarks", {}).items()},
             symmetry_vertex_map=geo["symmetry_vertex_map"].astype(np.int32) if "symmetry_vertex_map" in geo else None,
+            body_vertex_indices=geo.get("body_vertex_indices"),
+            attachment_weights=geo.get("attachment_weights"),
             neck_seam_vertices=[int(i) for i in meta.get("neck_seam_vertices", [])],
             accessories=accessories,
+            joint_plan=JointPlan(**meta["joint_plan"]) if meta.get("joint_plan") else None,
+            staged_solver=meta.get("staged_solver", meta["name"].startswith(("metacha", "meta_mhr"))),
             character_type=meta.get("character_type", "humanoid"),
             symmetry_mode=meta.get("symmetry_mode", "bilateral"),
             organs=[OrganSpec.from_dict(o) for o in meta.get("organs", [])],

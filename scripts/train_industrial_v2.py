@@ -8,17 +8,23 @@ or exported as standard rigged glTF 2.0 (.glb) and self-contained .openrig bundl
 from __future__ import annotations
 
 from pathlib import Path
+import argparse
 import time
 import torch
 
 from openhuman.anim_driver import CurvePlayer, RigFitConfig, RigLogicFitter
 from openhuman.conformer import BodyConformConfig, FaceConformConfig
-from openhuman.datasets import AnnyBodyAdapter, AnnyFaceAdapter, MHRBodyAdapter
+from openhuman.datasets import AnnyBodyAdapter, AnnyFaceAdapter, MetachaBodyAdapter
 from openhuman.rigger import CharacterEditor, RigRegenerator, export_glb, export_openrig_bundle
 from openhuman.trainer import BodyTrainConfig, BodyTrainer, FaceTrainConfig, FaceTrainer
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--prepare-calibration", action="store_true")
+    parser.add_argument("--candidate", type=Path, help="Edited archetype on the same registered samples")
+    parser.add_argument("--calibration", type=Path, default=Path("outputs/industrial_v2/calibration"))
+    args = parser.parse_args()
     t0 = time.time()
     out_root = Path("outputs/industrial_v2")
     out_root.mkdir(parents=True, exist_ok=True)
@@ -26,13 +32,13 @@ def main() -> None:
     print(f"=== OpenHumanStudio Industrial v2 Real-Human Training (device={dev}) ===")
 
     # ------------------------------------------------------------------
-    # 1. PRODUCTION BODY: Meta MHR v1.2.2 (18.4k verts, 139 bones incl. 12 helper bones, 600k-scan RBF)
+    # 1. PRODUCTION BODY: metacha
     # ------------------------------------------------------------------
     tb = time.time()
     mhr_dir = Path("data/mhr_assets")
     if (mhr_dir / "lod1.npz").exists():
-        print("\n[1/4] Sampling 120 real Meta MHR v1.2.2 bodies (45 scan identity dims + 68 skeleton scales + 12 helper bones + 600k-scan ROM)...")
-        body_ds = MHRBodyAdapter.sample_body_dataset(
+        print("\n[1/4] Generating 120 metacha training samples from MHR assets...")
+        body_ds = MetachaBodyAdapter.sample_body_dataset(
             asset_dir=mhr_dir, lod=1, num_identities=120, include_rom_poses=True, rom_identity_count=16, seed=42, device=dev
         )
     else:
@@ -44,26 +50,40 @@ def main() -> None:
         f"SkelProps={len(body_ds.archetype.skeleton_proportions)} | Measurements={len(body_ds.archetype.measurements)}"
     )
 
+    if args.candidate:
+        from openhuman.core.specs import ArchetypeSpec
+        from openhuman.calibration.checks import fingerprint
+        candidate = ArchetypeSpec.load(args.candidate)
+        base = body_ds.archetype
+        if (candidate.skeleton is None or candidate.skeleton.joint_names != base.skeleton.joint_names
+                or fingerprint(base.vertices, base.faces) != fingerprint(candidate.vertices, candidate.faces)):
+            raise ValueError("Candidate must match registered topology, rest mesh and joint order")
+        body_ds.archetype = candidate
+
+    if args.prepare_calibration or not (args.calibration / "review.json").exists():
+        from openhuman.calibration.workflow import prepare
+        report = prepare(body_ds, args.calibration)
+        print(f"标定结果 {report['status']}  {args.calibration}，完成视觉复核后再训练。")
+        return
+
     body_model, b_m = BodyTrainer(
         BodyTrainConfig(
             min_global_modes=24,
             # With independent hand modes, 32 global components lose body detail.
-            max_global_modes=48 if body_ds.archetype.name.startswith("meta_mhr") else 32,
+            max_global_modes=48 if (mhr_dir / "lod1.npz").exists() else 32,
             max_regional_modes=8,
             variance_ratio=0.9995,
             train_skin_pca=True,
-            train_rbf_pca=True,
-            rbf_opt_steps=40,
+            train_rbf_pca=False,
             device=dev,
         )
-    ).train(body_ds)
+    ).train(body_ds, calibration=args.calibration)
     body_model.save(out_root / "models" / "body_model")
     print(
         f"  -> BodyModel v2 trained in {time.time()-tb:.1f}s:\n"
         f"     Global PCA: {b_m.num_global_modes} | Regional PCA: {sum(b_m.regional_mode_counts.values())} "
         f"(Total Shape Dims = {b_m.total_shape_dimensions})\n"
-        f"     Semantics: {b_m.num_semantic_controls} | Skinning PCA Modes: {b_m.skin_pca_modes} | "
-        f"RBF PCA Modes: {b_m.rbf_pca_modes} (ROM {b_m.rbf_pose_rmse_before_mm:.2f} -> {b_m.rbf_pose_rmse_after_mm:.2f} mm)\n"
+        f"     Semantics: {b_m.num_semantic_controls} | Skinning PCA Modes: {b_m.skin_pca_modes}\n"
         f"     Joint modes: {b_m.total_skeleton_dimensions} {b_m.regional_joint_mode_counts}\n"
         f"     Shape RMSE: {b_m.shape_recon_rmse_mm:.2f} mm | Joint estimator RMSE: {b_m.joint_estimator_rmse_mm:.2f} mm"
     )

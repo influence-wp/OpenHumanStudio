@@ -342,6 +342,7 @@ def compute_variable_measurement_ranges(
     unlock: bool = False,
     unlock_multiplier: float = 2.5,
     uniform_scale: float = 1.0,
+    scale_measurement: Optional[str] = None,
 ) -> Dict[str, Dict[str, float]]:
     """Interpolate metric bounds in unscaled meters as in Humanoit ranges.js."""
     short, _, _, tall = UE59_VARIABLE_RANGES_M["Height"]
@@ -355,6 +356,12 @@ def compute_variable_measurement_ranges(
             lo = float(m.min_value) if m.min_value is not None else 0.0
             hi = float(m.max_value) if m.max_value is not None else 1.0
             src = "semantic"
+        elif scale_measurement and m.min_value is not None and m.max_value is not None:
+            factor = 1.0
+            if scale_by_height and nm != scale_measurement:
+                factor = current_height_m / neutral_measurements[scale_measurement]
+            lo, hi = float(m.min_value) * factor, float(m.max_value) * factor
+            src = "calibrated"
         elif nm in UE59_VARIABLE_RANGES_M:
             lo_s, lo_t, hi_s, hi_t = UE59_VARIABLE_RANGES_M[nm]
             lo = uniform_scale * (lo_s + (lo_t - lo_s) * t_h if scale_by_height else lo_s)

@@ -73,6 +73,7 @@ class TrainedFacePackage:
         region_vertex_indices: Dict[str, List[int]],
         face_skin_pca: Optional[SparseMatrixPCA] = None,
         semantic_map: Optional[SemanticRegressor] = None,
+        facial_transfer=None,
     ):
         self.patch_model = patch_model
         self.gene_code = gene_code
@@ -82,6 +83,7 @@ class TrainedFacePackage:
         self.region_vertex_indices = region_vertex_indices
         self.face_skin_pca = face_skin_pca
         self.semantic_map = semantic_map
+        self.facial_transfer = facial_transfer
 
     def apply_semantics_to_state(self, state: PatchBlendState, semantic_values: Dict[str, float]) -> None:
         """Drive all facial patches simultaneously from high-level semantic attributes."""
@@ -284,7 +286,10 @@ class TrainedFacePackage:
             self.face_skin_pca.save(out / "face_skin_model.npz")
         if self.semantic_map is not None:
             self.semantic_map.save(out / "face_semantic_map.npz")
+        if self.facial_transfer is not None:
+            self.facial_transfer.save(out / "facial_transfer.npz")
         meta = {
+            "has_facial_transfer": self.facial_transfer is not None,
             "schema_version": "2.0",
             "expression_names": self.expression_names,
             "region_joint_indices": self.region_joint_indices,
@@ -301,8 +306,13 @@ class TrainedFacePackage:
         meta = json.loads((in_dir / "face_package_meta.json").read_text(encoding="utf-8"))
         skin_pca = SparseMatrixPCA.load(in_dir / "face_skin_model.npz") if meta.get("has_face_skin_pca") else None
         sem_map = SemanticRegressor.load(in_dir / "face_semantic_map.npz") if meta.get("has_semantic_map") else None
+        transfer = None
+        if meta.get("has_facial_transfer"):
+            from ..anim_driver.facial_transfer import FacialTransfer
+            transfer = FacialTransfer.load(in_dir / "facial_transfer.npz")
         return cls(
             patch_model=PatchBlendModel.load(in_dir / "patch_model"),
+            facial_transfer=transfer,
             gene_code=GeneCodeCalibrator.load(in_dir / "gene_code.npz"),
             base_rig=OpenRigLogic.load(in_dir / "base_rig"),
             expression_names=meta["expression_names"],
@@ -319,7 +329,10 @@ class FaceTrainer:
     def __init__(self, config: Optional[FaceTrainConfig] = None):
         self.cfg = config or FaceTrainConfig()
 
-    def train(self, dataset: FaceDataset) -> Tuple[TrainedFacePackage, FaceTrainMetrics]:
+    def train(self, dataset: FaceDataset, *, calibration=None) -> Tuple[TrainedFacePackage, FaceTrainMetrics]:
+        if dataset.archetype.body_vertex_indices is not None or calibration is not None:
+            from ..calibration.workflow import require_review
+            require_review(dataset, calibration)
         DatasetValidator.validate_face_dataset(dataset).raise_if_invalid()
         arch = dataset.archetype
         assert arch.skeleton is not None and arch.rig_schema is not None
@@ -354,6 +367,7 @@ class FaceTrainer:
         # ------------------------------------------------------------------
         patches: List[PatchRegionModel] = []
         neutral_pca_coeffs: Dict[str, np.ndarray] = {}
+        patch_translations = {}
         region_joint_indices: Dict[str, List[int]] = {}
         region_vertex_indices: Dict[str, List[int]] = {}
 
@@ -409,11 +423,16 @@ class FaceTrainer:
             base_local = (mean_pts - cog[None, :]).astype(np.float32)
             K = len(packed_idx)
 
-            # Local intrinsic shape residual, tapered smoothly by w_norm so boundaries have ZERO step cliff!
+            patch_translations[region.name] = cogs_all - cog
             delta_local = (pts_all - cogs_all[:, None, :]) - base_local[None, :, :]
-            # On non-base facial/creature features, taper boundary displacements cleanly by w_norm
+            # For registered heads, use the partition weights in the PCA metric.
+            # The decoder already applies blend_w; undo the metric before decoding.
+            registered = arch.body_vertex_indices is not None
             base_regions = set(arch.base_region_names) if arch.base_region_names else {"cranium"}
-            if len(regions) > 1 and region.name not in base_regions:
+            if registered:
+                metric = np.sqrt(np.maximum(w_norm, 1e-8))
+                delta_local *= metric[None, :, None]
+            elif len(regions) > 1 and region.name not in base_regions:
                 delta_local = delta_local * w_norm[None, :, None]
 
             if N <= 1:
@@ -430,6 +449,14 @@ class FaceTrainer:
                 k = max(1, min(k, self.cfg.max_patch_modes, Vt.shape[0]))
                 modes = Vt[:k].T.astype(np.float32)
                 coeffs = (X @ modes).astype(np.float32)
+                if registered:
+                    modes /= np.repeat(metric, 3)[:, None]
+                    peer = neutral_pca_coeffs.get(region.symmetric_partner)
+                    if peer is not None:
+                        for i in range(min(peer.shape[1], k)):
+                            if np.dot(peer[:, i], coeffs[:, i]) < 0:
+                                modes[:, i] *= -1
+                                coeffs[:, i] *= -1
                 stds = np.std(coeffs, axis=0).astype(np.float32)
 
             neutral_pca_coeffs[region.name] = coeffs
@@ -458,6 +485,7 @@ class FaceTrainer:
             st = patch_model.create_state()
             for pi, p in enumerate(patches):
                 st.pca_weights[pi] = neutral_pca_coeffs[p.name][i]
+                st.translations[pi] = patch_translations[p.name][i]
             _, pv = patch_model.evaluate_state(st)
             recon_errs.append(float(np.sqrt(np.mean((pv - verts_all[i]) ** 2)) * 1000.0))
         neutral_rmse_mm = float(np.mean(recon_errs))
@@ -610,7 +638,8 @@ class FaceTrainer:
             rname = patch.name
             r_joints = region_joint_indices[rname]
             r_verts = region_vertex_indices[rname]
-            blocks: Dict[str, np.ndarray] = {"neutral": neutral_pca_coeffs[rname][compile_indices]}
+            features = neutral_pca_coeffs[rname]
+            blocks: Dict[str, np.ndarray] = {"neutral": features[compile_indices] if compile_indices else features}
 
             for ename in active_expr_names:
                 col = name_to_col[ename]

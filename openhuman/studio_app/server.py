@@ -103,8 +103,6 @@ class BodyPoseRigRequest(BaseModel):
     elbow_l_bend: float = 0.0
     leg_l_raise: float = 0.0
     spine_twist: float = 0.0
-    rbf_scale: float = 1.0
-    enable_twist_swing: bool = True
 
 
 class BodyMeasurementRequest(BaseModel):
@@ -225,13 +223,27 @@ class CreatureRetargetRequest(BaseModel):
     arkit_curves: Dict[str, float]
 
 
-def create_app(editor: CharacterEditor, export_dir: Path) -> FastAPI:
+def create_app(editor: CharacterEditor, export_dir: Path, profiles=None) -> FastAPI:
+    from .calibration import calibration_routes
     app = FastAPI(title="OpenHumanStudio v2 — 60 FPS Binary Character & RigLogic Studio")
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+    app.include_router(calibration_routes(Path(__file__).resolve().parents[2]))
+
+    if profiles:
+        from .metacha import metacha_routes
+        app.include_router(metacha_routes(profiles, _pack_mesh_binary))
+
+    @app.get("/classic", response_class=HTMLResponse)
+    def classic() -> str:
+        return (STATIC_DIR / "index.html").read_text(encoding="utf-8")
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
-        return (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        if not profiles:
+            return classic()
+        three = STATIC_DIR.parents[2] / "benchmarks/humanoit/node_modules/three/build/three.module.js"
+        prefix = "/api/calibration/lib/" if three.exists() else "https://unpkg.com/three@0.181.2/"
+        return (STATIC_DIR / "metacha.html").read_text(encoding="utf-8").replace("__THREE__/", prefix)
 
     @app.get("/docs-spec", response_class=HTMLResponse)
     def docs_spec() -> str:
@@ -611,15 +623,14 @@ def create_app(editor: CharacterEditor, export_dir: Path) -> FastAPI:
                     rot[ji] = matrix_to_euler_xyz(torch.tensor(Rl, dtype=torch.float32)).numpy()
                     return
 
-        set_j(["upperarm01.L", "upperarm_l", "l_uparm"], 2, req.arm_l_raise)
-        set_j(["upperarm01.R", "upperarm_r", "r_uparm"], 2, -req.arm_r_raise)
-        set_j(["lowerarm01.L", "lowerarm_l", "l_lowarm"], 1, req.elbow_l_bend)
-        set_j(["upperleg01.L", "thigh_l", "l_upleg"], 0, -req.leg_l_raise)
-        set_j(["spine03", "spine_02", "c_spine2"], 1, req.spine_twist)
+        up, forward, sign = (2, 1, -1) if bm.archetype.up_axis == "Z" else (1, 2, 1)
+        set_j(["upperarm01.L", "upperarm_l", "l_uparm", "l_shoulder"], forward, sign*req.arm_l_raise)
+        set_j(["upperarm01.R", "upperarm_r", "r_uparm", "r_shoulder"], forward, -sign*req.arm_r_raise)
+        set_j(["lowerarm01.L", "lowerarm_l", "l_lowarm", "l_elbow"], up, req.elbow_l_bend)
+        set_j(["upperleg01.L", "thigh_l", "l_upleg", "l_thigh"], 0, -req.leg_l_raise)
+        set_j(["spine03", "spine_02", "c_spine2", "spine"], up, req.spine_twist)
 
         editor.body_state.pose_rotations_xyz = rot if float(np.abs(rot).max()) > 1e-4 else None
-        editor.body_state.rbf_scale = float(req.rbf_scale)
-        editor.body_state.enable_twist_swing = bool(req.enable_twist_swing)
         ev = editor.evaluate_body_fast(evaluate_pose=True)
         return _pack_mesh_binary(ev["vertices"], ev["world_joints"], {"measurements": ev["measurements"]})
 
@@ -1286,14 +1297,23 @@ def create_app(editor: CharacterEditor, export_dir: Path) -> FastAPI:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Launch OpenHumanStudio v3 Dual-Track 3D Studio")
-    parser.add_argument("--body-model", type=str, default="outputs/industrial_v2/models/body_model")
-    parser.add_argument("--face-model", type=str, default="outputs/industrial_v2/models/face_package")
-    parser.add_argument("--creature-model", type=str, default="outputs/industrial_v2/models/creature_cyclops")
+    parser.add_argument("--metacha-dir", type=Path, default=Path("outputs/metacha"))
+    parser.add_argument("--body-model", type=str)
+    parser.add_argument("--face-model", type=str)
+    parser.add_argument("--creature-model", type=str)
     parser.add_argument("--export-dir", type=str, default="outputs/studio_exports")
     parser.add_argument("--host", type=str, default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
 
+    from .metacha import discover
+    profiles = {} if any(x is not None for x in (args.body_model, args.face_model, args.creature_model)) else discover(args.metacha_dir)
+    if args.body_model is None:
+        args.body_model = "outputs/industrial_v2/models/body_model"
+    if args.face_model is None:
+        args.face_model = "outputs/industrial_v2/models/face_package"
+    if args.creature_model is None:
+        args.creature_model = "outputs/industrial_v2/models/creature_cyclops"
     body_model = BodyModel.load(args.body_model) if (args.body_model and Path(args.body_model).exists()) else None
     face_pkg = TrainedFacePackage.load(args.face_model) if (args.face_model and Path(args.face_model).exists()) else None
     creature_pkg = None
@@ -1309,7 +1329,7 @@ def main() -> None:
         creature_package=creature_pkg,
         creature_retargeter=creature_ret,
     )
-    app = create_app(editor, Path(args.export_dir))
+    app = create_app(editor, Path(args.export_dir), profiles)
     # Replace the local Studio listener only after the new models have loaded.
     if args.host == "127.0.0.1" and args.port == 8080:
         for conn in psutil.net_connections(kind="tcp4"):

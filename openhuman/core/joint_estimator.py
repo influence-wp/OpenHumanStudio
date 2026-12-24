@@ -67,6 +67,7 @@ class JointEstimator:
         skeleton: SkeletonSpec,
         k_nearest_vertices: int = 24,
         ridge_lambda: float = 1e-3,
+        followers: Optional[Dict[str, str]] = None,
     ) -> "JointEstimator":
         """Train sparse non-negative affine M_jv and M_jj from aligned (V_i, J_i) pairs.
 
@@ -119,20 +120,17 @@ class JointEstimator:
         base_predicted = np.einsum("nvc,vj->njc", vertices_dataset, M_jv)  # (N, J, 3)
         anchor_joints = sorted(core_set | set(surface_map.keys()))
         for j_idx in sorted(dep_set):
-            # MHR shaft nodes follow their two structural endpoints only.
             name = skeleton.joint_names[j_idx]
-            if name.startswith("bd_") and "twist" in name:
+            if followers and name in followers:
                 p = skeleton.parent_indices[j_idx]
-                parent = skeleton.joint_names[p]
-                distal = {"uparm": "lowarm", "lowarm": "wrist", "upleg": "lowleg",
-                          "lowleg": "foot", "neck": "head"}.get(parent[2:])
-                if distal and parent[:2] + distal in skeleton.joint_names:
-                    end = skeleton.joint_names.index(parent[:2] + distal)
-                    axis = mean_j[end] - mean_j[p]
-                    alpha = np.clip((mean_j[j_idx] - mean_j[p]) @ axis / (axis @ axis), 0, 1)
-                    M_jj[:, j_idx] = 0
-                    M_jj[p, j_idx], M_jj[end, j_idx] = 1 - alpha, alpha
-                    continue
+                end = skeleton.joint_index(followers[name])
+                axis = mean_j[end] - mean_j[p]
+                if axis @ axis <= 1e-14:
+                    raise ValueError(f"Degenerate follower segment for {name}")
+                alpha = np.clip((mean_j[j_idx] - mean_j[p]) @ axis / (axis @ axis), 0, 1)
+                M_jj[:, j_idx] = 0
+                M_jj[p, j_idx], M_jj[end, j_idx] = 1 - alpha, alpha
+                continue
             if not anchor_joints:
                 continue
             # Pick parent + up to 4 closest anchor joints

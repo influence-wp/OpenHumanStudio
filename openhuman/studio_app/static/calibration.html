@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>生物标定 · metacha</title>
+<link rel="stylesheet" href="/static/calibration.css">
+<script type="importmap">{"imports":{"three":"__THREE__/build/three.module.js","three/addons/":"__THREE__/examples/jsm/"}}</script>
+</head>
+<body>
+<header>
+ <svg class="logo" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M16 2 29 9.5V23L16 30 3 23V9.5Z M3 10l13 8 13-8M16 30V18M9.5 6 23 14v12M22 6 9 14v12"/></svg>
+ <b>metacha</b><span class="crumb">/</span><strong>生物标定</strong>
+ <span class="gap"></span><small id="dirty">加载中</small>
+ <button id="undo" disabled>↶ 撤销</button><button id="redo" disabled>↷ 重做</button>
+ <button id="verify">几何检查</button><button id="save" class="primary">保存新版本</button>
+</header>
+<main>
+ <aside>
+  <section>
+   <label for="asset">目标原型</label><select id="asset"></select>
+   <div class="line"><span class="muted" id="stats"></span></div>
+  </section>
+  <section class="line"><strong>体表分区 · Shape</strong><small id="count"></small><span class="gap"></span><button id="create">＋ 新建</button></section>
+  <div class="filter"><input id="search" placeholder="搜索分区" aria-label="搜索分区"></div>
+  <div id="regions"></div>
+  <section class="line base"><button id="rename">重命名</button><button id="remove">删除</button></section>
+ </aside>
+ <article>
+  <nav id="tools"></nav>
+  <div id="stage">
+   <div id="target" class="pane"><span id="tag"></span><canvas id="overlay"></canvas></div>
+   <div id="compare" class="pane" hidden><span id="refTag"></span></div>
+   <div id="angles"></div>
+   <div id="guide">正在载入网格…</div>
+  </div>
+  <footer><span id="message" role="status">准备编辑</span><span class="gap"></span><small id="rev"></small></footer>
+ </article>
+ <aside class="right">
+  <section>
+   <label for="reference">同步对照</label><select id="reference"><option value="">不显示参考</option></select>
+   <label for="display">显示模式</label>
+   <select id="display"><option value="regions">全部分区</option><option value="weight">当前区域权重</option><option value="gray">灰模</option><option value="wire">线框</option></select>
+  </section>
+  <section>
+   <div class="line"><strong>骨架图层</strong><span class="gap"></span><small>可独立切换</small></div>
+   <div id="layers"></div>
+   <details><summary>关节分类与锚点</summary>
+    <select id="joint" aria-label="关节"></select>
+    <select id="role" aria-label="关节分类"><option value="core">核心骨</option><option value="dependent">依赖骨</option><option value="surface">贴表骨</option></select>
+    <select id="owner" aria-label="骨段归属"></select>
+    <input id="anchor" type="number" min="0" placeholder="锚点顶点编号">
+    <button id="setJoint">应用分类</button>
+   </details>
+  </section>
+  <section>
+   <div class="line"><strong>区域编辑</strong></div>
+   <div class="selected" id="selected"></div>
+   <label for="radius">笔刷半径 <output id="sizeValue"></output></label>
+   <input id="radius" type="range" min="2" max="85" value="16">
+   <label for="strength">强度 <output id="powerValue"></output></label>
+   <input id="strength" type="range" min="1" max="100" value="65">
+   <div class="line"><button id="smoothAll">平滑全区</button><button id="mirror">镜像至对侧</button></div>
+   <p class="muted">笔刷和套索只改可见面的分区权重，保留原有蒙皮。</p>
+  </section>
+  <section>
+   <details><summary>解剖标记</summary><div id="landmarks"></div></details>
+   <p class="muted">保存为独立候选。正式训练仍需通过数据集标定复核。</p>
+  </section>
+ </aside>
+</main>
+<dialog><form method="dialog"><h3 id="dlgTitle"></h3><div id="dlgText"></div><input id="entry" autocomplete="off"><div class="line"><span class="gap"></span><button value="cancel" formnovalidate id="cancel">取消</button><button class="primary" value="ok" id="ok">确认</button></div></form></dialog>
+<script type="module" src="/static/calibration.js"></script>
+</body></html>

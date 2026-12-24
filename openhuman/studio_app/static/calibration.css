@@ -1,0 +1,41 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#13181f;--edge:#2a313c;--dim:#97a6b9;--mint:#5ce0bd;font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;color:#e6edf6;background:var(--bg)}
+body{margin:0;min-width:870px}header,nav,footer,.line,label,button{display:flex;align-items:center;gap:8px}
+header{height:62px;border-bottom:1px solid var(--edge);padding:0 18px}header b{font-size:21px;letter-spacing:-.7px}header strong{font-size:15px}
+.logo,output{color:var(--mint)}.crumb{color:#546478;margin:0 6px}.gap{flex:1}
+small,.muted{font-size:12px;color:var(--dim)}#dirty{margin-right:12px}
+button,input,select{border:1px solid #323c49;background:#1b222c;color:inherit;font:inherit;border-radius:6px;padding:6px 10px;min-width:0}
+button,summary,select{cursor:pointer}button{justify-content:center;white-space:nowrap}button:disabled{opacity:.35;cursor:default}
+button:hover:not(:disabled),select:hover{border-color:#687584;background:#252e39}
+button.primary,button.primary:hover:not(:disabled){background:var(--mint);color:#092d26;border-color:transparent;font-weight:650}
+button.active,#regions button.active{color:var(--mint);background:#193c39;border-color:#2c6057}
+main{height:calc(100dvh - 62px);display:grid;grid-template-columns:clamp(200px,18vw,274px) minmax(0,1fr) clamp(216px,19vw,290px)}
+aside,article{display:flex;flex-direction:column;min-height:0;min-width:0}
+aside{border-right:1px solid var(--edge)}aside.right{border-left:1px solid var(--edge);border-right:none;overflow:auto}
+section{padding:16px;border-bottom:1px solid var(--edge)}section.line{padding-bottom:10px;border:none}section.base{border-top:1px solid var(--edge);padding:12px 14px}
+input,select{width:100%}select{overflow:hidden;text-overflow:ellipsis}label{justify-content:space-between;margin:14px 0 7px;color:#bfcbdb}label:first-child{margin-top:0}strong{font-weight:600;font-size:14px}
+input[type=range]{margin:2px 0 10px;padding:0;height:5px;accent-color:var(--mint)}.right label{font-size:12px}
+#stats{margin-top:8px}.filter{padding:0 14px 10px}
+#regions{overflow:auto;flex:1;padding:0 9px}#regions button{display:flex;justify-content:start;width:100%;background:none;border-color:transparent;margin:1px 0;text-align:left}
+#regions button:hover{background:#222b37}#regions button span{overflow:hidden;text-overflow:ellipsis}
+i{display:inline-block;width:10px;height:10px;flex-shrink:0;border-radius:3px}#regions small{margin-left:auto;font:11px monospace}
+summary{font-size:12px;color:#c3cedc;margin:6px 0}details input,details select{margin-bottom:7px}
+#layers{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}#layers button{padding:5px 8px;font-size:12px;gap:5px}
+.selected{margin:9px 0 6px;font:14px monospace;color:var(--mint);overflow-wrap:anywhere}
+.right p{margin-bottom:0}.right .line button,.base button{flex:1;padding:6px}
+nav{justify-content:center;flex-wrap:wrap;gap:4px;padding:9px;border-bottom:1px solid var(--edge)}
+nav button,#angles button{background:none;border-color:transparent;padding:6px 9px}
+nav svg{width:16px;height:16px}#stage{flex:1;display:flex;position:relative;min-height:0;background:radial-gradient(ellipse at center,#273541,#0e131a 80%);overflow:hidden}
+.pane{flex:1;min-width:0;position:relative;overflow:hidden}
+.pane span,#guide,#angles{position:absolute;z-index:2;user-select:none}
+.pane span{top:14px;left:15px;color:#c2d2e1;font:12px monospace;pointer-events:none;max-width:85%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#compare{border-left:1px solid #425164}canvas{display:block;touch-action:none}
+#overlay{position:absolute;inset:0;pointer-events:none;z-index:1}
+#guide,#angles{bottom:52px;left:50%;transform:translateX(-50%);white-space:nowrap;color:#b9c7d6;font-size:12px;pointer-events:none;background:#0d141cd9;padding:4px 9px;border-radius:6px}
+#angles{display:flex;bottom:11px;padding:2px;border:1px solid #364250;pointer-events:auto;gap:2px}
+#angles button{font-size:12px;padding:4px 9px}
+footer{font-size:12px;color:#bdccdb;border-top:1px solid var(--edge);padding:8px 14px}#message{overflow-wrap:anywhere}
+dialog{color:inherit;background:#19212c;border:1px solid #414d60;border-radius:12px;width:min(430px,80vw);padding:22px}
+dialog::backdrop{background:#02050aa8}dialog h3{margin:0 0 12px}#dlgText{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:14px;color:#c3d0df}dialog .line{margin-top:16px}
+[hidden]{display:none!important}#landmarks{font:12px/1.8 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:1100px){nav button{gap:4px;padding:5px}section{padding:12px}#angles button{padding:4px 6px}}

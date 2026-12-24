@@ -28,7 +28,7 @@ class DatasetValidator:
     """Machine-check private/open datasets against MODEL_SPEC_V2.md before training."""
 
     @staticmethod
-    def validate_archetype(arch: ArchetypeSpec) -> ValidationReport:
+    def validate_archetype(arch: ArchetypeSpec, *, require_skeleton: bool = True) -> ValidationReport:
         errors: List[str] = []
         warnings: List[str] = []
 
@@ -42,7 +42,8 @@ class DatasetValidator:
             errors.append("face indices out of vertex bounds")
 
         if arch.skeleton is None:
-            errors.append("ArchetypeSpec.skeleton is required for industrial v2 rigging")
+            if require_skeleton:
+                errors.append("ArchetypeSpec.skeleton is required for industrial v2 rigging")
         else:
             J = arch.skeleton.num_joints
             if len(arch.skeleton.parent_indices) != J:

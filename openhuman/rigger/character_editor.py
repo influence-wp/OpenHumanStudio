@@ -116,7 +116,21 @@ class CharacterEditor:
         self.teeth_preview_jaw_open: float = 0.0  # transient preview ONLY while sculpting teeth!
         self._teeth_base: Dict[str, Tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
         self._teeth_mouth_ref: Optional[np.ndarray] = None
-        if face_package is not None and face_package.patch_model.archetype.character_type == "humanoid":
+        self._attachment = None
+        if face_package is not None and body_model is not None:
+            head = face_package.patch_model.archetype
+            if head.body_vertex_indices is not None:
+                a = body_model.archetype
+                ids = head.body_vertex_indices
+                if (a.character_type != head.character_type or a.up_axis != head.up_axis
+                        or ids.max() >= a.num_vertices or ids.min() < 0
+                        or not np.array_equal(ids[head.faces], a.faces[np.isin(a.faces, ids).all(1)])):
+                    raise ValueError("Incompatible head and body topologies")
+                self._attachment = head
+                self._attached_neutral = face_package.patch_model.evaluate_state(self.face_state)[1].copy()
+                self._attached_joints = [a.skeleton.joint_names.index(n) for n in head.skeleton.joint_names]
+        if (face_package is not None and face_package.patch_model.archetype.character_type == "humanoid"
+                and face_package.patch_model.archetype.body_vertex_indices is None):
             arch = face_package.patch_model.archetype
             bp_np = face_package.patch_model.base_packed.detach().cpu().numpy()
             base_j = bp_np[: arch.skeleton.num_joints]
@@ -220,10 +234,11 @@ class CharacterEditor:
         unlock_multiplier: float = 2.5,
     ) -> Dict[str, Dict[str, float]]:
         assert self.body_model is not None and self.body_state is not None
-        cur_h = float(self.body_state.measurement_targets.get("Height", 0.0))
+        reference = self.body_model.archetype.scale_measurement
+        cur_h = float(self.body_state.measurement_targets.get(reference or "Height", 0.0))
         if cur_h <= 0.1:
             ev = self.body_model.evaluate_fast_interactive(self.body_state, evaluate_pose=False, compute_measurements=True)
-            cur_h = float(ev["measurements"].get("Height", 1.72))
+            cur_h = float(ev["measurements"].get(reference or "Height", 1.72))
         return compute_variable_measurement_ranges(
             self.body_model.archetype.measurements,
             current_height_m=cur_h,
@@ -232,6 +247,7 @@ class CharacterEditor:
             unlock=unlock,
             unlock_multiplier=unlock_multiplier,
             uniform_scale=self.body_state.uniform_scale,
+            scale_measurement=reference,
         )
 
     def get_body_fitted_measurements(self) -> Dict[str, float]:
@@ -388,7 +404,7 @@ class CharacterEditor:
     def get_face_landmarks(self) -> List[Dict[str, object]]:
         if self.face_sculptor is None or self.face_package is None or self.face_state is None:
             return []
-        _, neutral_v = self.face_package.patch_model.evaluate_state(self.face_state)
+        neutral_v = self.evaluate_face(with_expressions=False)["vertices"]
         lms = self.face_sculptor.landmark_positions(neutral_v)
         for lm in lms:
             lm["pinned"] = lm["id"] in self.face_pinned_landmarks
@@ -606,15 +622,22 @@ class CharacterEditor:
             self.body_state.measurement_targets = {k: float(v) for k, v in targets.items()}
         else:
             self.body_state.measurement_targets.update({k: float(v) for k, v in targets.items()})
+        state = self.linked_body_state()
         if solve:
-            return self.body_model.solve_measurements(
-                self.body_state,
+            measurements = self.body_model.solve_measurements(
+                state,
                 steps=steps,
                 return_measurements=return_measurements,
             )
+            if state is not self.body_state:
+                # Persist the fitted controls only. The head delta is composed once per evaluation.
+                self.body_model.gui_vector_to_state(self.body_state, self.body_model.state_to_gui_vector(state))
+                self.body_state.uniform_scale = state.uniform_scale
+                self.body_state.semantic_values = state.semantic_values
+            return measurements
         if not return_measurements:
             return {}
-        return self.body_model.evaluate_fast_interactive(self.body_state, evaluate_pose=False)["measurements"]
+        return self.body_model.evaluate_fast_interactive(state, evaluate_pose=False)["measurements"]
 
     def blend_body_presets(self, weights: Dict[str, float]) -> None:
         assert self.body_model is not None and self.body_state is not None
@@ -653,13 +676,47 @@ class CharacterEditor:
         )
         return report
 
+    def linked_body_state(self) -> BodyState:
+        """Apply only edited head offsets. Re-evaluation never accumulates them on the body."""
+        state = self.body_state
+        head = self._attachment
+        if head is None:
+            return state
+        _, edited = self.face_package.patch_model.evaluate_state(self.face_state)
+        delta = (edited - self._attached_neutral) * head.attachment_weights[:, None]
+        if not np.any(delta):
+            return state
+        result = state.clone()
+        if result.vertex_deltas is None:
+            result.vertex_deltas = np.zeros_like(self.body_model.archetype.vertices)
+        else:
+            result.vertex_deltas = state.vertex_deltas * state.vertex_delta_scale
+        result.vertex_deltas[head.body_vertex_indices] += delta
+        result.vertex_delta_scale = 1.
+        return result
+
+    def _animate_head(self, result):
+        if self._attachment is None or not any(self.active_face_curves.values()):
+            return result
+        driver = self.face_package.facial_transfer
+        if driver is not None:
+            ids = self._attachment.body_vertex_indices
+            sc = self.body_state.uniform_scale
+            v = result["vertices"][ids] / sc
+            u = driver.evaluate(self._attachment, v, self.active_face_curves)
+            result["vertices"] = result["vertices"].copy()
+            result["vertices"][ids] += sc * self._attachment.attachment_weights[:, None] * (u-v)
+        return result
+
     def evaluate_body_fast(self, evaluate_pose: bool = True) -> Dict[str, object]:
         assert self.body_model is not None and self.body_state is not None
-        return self.body_model.evaluate_fast_interactive(self.body_state, evaluate_pose=evaluate_pose)
+        result = self.body_model.evaluate_fast_interactive(self.linked_body_state(), evaluate_pose=evaluate_pose)
+        return self._animate_head(result)
 
     def evaluate_body(self, evaluate_pose: bool = True) -> Dict[str, object]:
         assert self.body_model is not None and self.body_state is not None
-        return self.body_model.evaluate_state(self.body_state, evaluate_pose=evaluate_pose)
+        result = self.body_model.evaluate_state(self.linked_body_state(), evaluate_pose=evaluate_pose)
+        return self._animate_head(result)
 
     # ------------------------------------------------------------------
     # Face v2: Semantics, 16-Patch Gizmos/PCA, Adaptive Skinning, 52-FACS + Joint/BS/PSD separation
@@ -695,6 +752,9 @@ class CharacterEditor:
         pm = self.face_package.patch_model
         idx = pm.patch_names.index(patch_name)
         t = np.asarray(xyz, dtype=np.float32)
+        if symmetric and self._attachment is not None and pm.patches[idx].symmetric_partner in (None, "", patch_name):
+            t = t.copy()
+            t[0] = 0.
         self.face_state.translations[idx] = t
         if symmetric and pm.patches[idx].symmetric_partner:
             p_name = pm.patches[idx].symmetric_partner
@@ -831,6 +891,15 @@ class CharacterEditor:
 
     def evaluate_face(self, with_expressions: bool = True, include_teeth: bool = False) -> Dict[str, object]:
         assert self.face_package is not None and self.face_state is not None
+        if self._attachment is not None:
+            full = self.body_model.evaluate_fast_interactive(self.linked_body_state(), evaluate_pose=False,
+                                                             compute_measurements=False)
+            if with_expressions:
+                self._animate_head(full)
+            j = full["world_joints"][self._attached_joints]
+            return dict(vertices=full["vertices"][self._attachment.body_vertex_indices] - j[0],
+                        world_joints=j - j[0], animated_maps=np.empty(0, dtype=np.float32),
+                        skin_weights=self._attachment.default_skin_weights, accessories={})
         # Merge transient teeth preview jawOpen ONLY if explicitly active during teeth sculpting
         eff_curves = dict(self.active_face_curves) if with_expressions else {}
         if self.teeth_preview_jaw_open > 1e-4:

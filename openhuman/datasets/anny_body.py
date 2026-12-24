@@ -474,6 +474,7 @@ class AnnyBodyAdapter:
         include_rom_poses: bool = True,
         rom_identity_count: int = 16,
         seed: int = 42,
+        include_face_changes: bool = False,
     ) -> BodyDataset:
         """Sample diverse real anatomical human bodies using 11 phenotypes + 256 local morphs + ROM poses."""
         try:
@@ -690,7 +691,7 @@ class AnnyBodyAdapter:
         for idx, lbl in enumerate(local_labels):
             if idx in seen_morphs:
                 continue
-            if any(lbl.startswith(p) for p in exclude_prefixes):
+            if not include_face_changes and lbl.startswith(exclude_prefixes):
                 continue
             if any(sub in lbl for sub in exclude_substrings):
                 continue

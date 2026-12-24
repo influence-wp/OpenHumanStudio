@@ -5,7 +5,7 @@ from .synthetic import generate_synthetic_body_dataset, generate_synthetic_face_
 from .ict_facekit import ICTFaceKitAdapter
 from .anny_body import AnnyBodyAdapter
 from .anny_face import AnnyFaceAdapter
-from .mhr_body import MHRBodyAdapter
+from .mhr_body import MetachaBodyAdapter, MHRBodyAdapter
 
 __all__ = [
     "BodyDataset",
@@ -18,5 +18,6 @@ __all__ = [
     "ICTFaceKitAdapter",
     "AnnyBodyAdapter",
     "AnnyFaceAdapter",
+    "MetachaBodyAdapter",
     "MHRBodyAdapter",
 ]

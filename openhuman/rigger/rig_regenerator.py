@@ -24,7 +24,7 @@ class RegeneratedCharacter:
 
 
 class RigRegenerator:
-    """Regenerates BindPose, Skinning, Body RBF, GeneCode Face RigLogic, and Accessory Warps."""
+    """Regenerates BindPose, Skinning, GeneCode Face RigLogic, and Accessory Warps."""
 
     @staticmethod
     def regenerate(

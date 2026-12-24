@@ -9,7 +9,7 @@ Trains from any BodyDataset:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, List, Optional, Tuple
 import numpy as np
 import torch
@@ -35,17 +35,18 @@ class BodyTrainConfig:
     min_global_modes: int = 16
     max_global_modes: int = 32
     max_regional_modes: int = 6
-    max_regional_joint_modes: int = 6  # Non-MHR rigs. MHR uses per-region DNA limits.
+    max_regional_joint_modes: int = 6  # Default when the asset specifies no limit.
     variance_ratio: float = 0.9995
     joint_k_nearest: int = 24
     train_skin_pca: bool = True
-    train_rbf_pca: bool = True
+    train_rbf_pca: bool = False
     synthesize_geometric_skin_variation: bool = True
     skin_opt_steps: int = 40
     rbf_opt_steps: int = 80
     rbf_lr: float = 0.003
     rbf_l2_reg: float = 1e-4
     device: str = "cuda" if torch.cuda.is_available() else "cpu"
+    displacement_smoothing_m: float = 0.
 
 
 @dataclass
@@ -66,35 +67,6 @@ class BodyTrainMetrics:
     rbf_pose_rmse_after_mm: float
 
 
-# UE 5.9 body_model.dna local_joint counts, using the MHR region names.
-_MHR_JOINT_LIMITS = dict(shoulders=3, pelvis=3, spine_03=1, neck_01=1,
-                         bicep=1, forearm=1, thigh=1, calf=1, hand=11, foot=6)
-
-
-def _mhr_joint_region(name: str) -> Optional[str]:
-    # Each entry owns the translation of the distal endpoint.
-    midline = {"root": "pelvis", "c_spine0": "pelvis", "c_spine1": "pelvis",
-               "c_spine2": "pelvis", "c_spine3": "spine_03",
-               "c_neck": "shoulders", "c_head": "neck_01"}
-    if name in midline:
-        return midline[name]
-    if not name.startswith(("l_", "r_")):
-        return None
-    side, bone = name.split("_", 1)
-    if bone in ("clavicle", "uparm"):
-        return "shoulders"
-    if bone == "upleg":
-        return "pelvis"
-    if bone.startswith(("thumb", "index", "middle", "ring", "pinky")):
-        return "hand_" + side
-    for region, bones in (("bicep", ("lowarm",)), ("forearm", ("wrist",)),
-                          ("thigh", ("lowleg",)), ("calf", ("foot",)),
-                          ("foot", ("talocrural", "subtalar", "transversetarsal", "ball"))):
-        if bone in bones:
-            return region + "_" + side
-    return None
-
-
 class BodyTrainer:
     """Trains a full parametric BodyModel + adaptive skinning + adaptive RBF on any custom dataset."""
 
@@ -102,9 +74,15 @@ class BodyTrainer:
         self.cfg = config or BodyTrainConfig()
         self.device = torch.device(self.cfg.device)
 
-    def train(self, dataset: BodyDataset) -> Tuple[BodyModel, BodyTrainMetrics]:
+    def train(self, dataset: BodyDataset, *, calibration=None) -> Tuple[BodyModel, BodyTrainMetrics]:
+        from ..calibration.checks import validate_plan
+        validate_plan(dataset.archetype)
+        if dataset.archetype.joint_plan is not None or calibration is not None:
+            from ..calibration.workflow import require_review
+            require_review(dataset, calibration)
         DatasetValidator.validate_body_dataset(dataset).raise_if_invalid()
-        arch = dataset.archetype
+        # Fitted semantic regressors belong to the model. Keep the reviewed input immutable.
+        arch = replace(dataset.archetype, measurements=[replace(m) for m in dataset.archetype.measurements])
         assert arch.skeleton is not None, "ArchetypeSpec must contain SkeletonSpec"
         skel = arch.skeleton
         N = dataset.num_samples
@@ -138,6 +116,7 @@ class BodyTrainer:
             joints_all,
             skel,
             k_nearest_vertices=self.cfg.joint_k_nearest,
+            followers=arch.joint_plan.followers if arch.joint_plan else None,
         )
         pred_j = np.stack([joint_estimator.estimate_world_positions(verts_all[i]) for i in range(N)], axis=0)
         je_rmse_mm = float(np.sqrt(np.mean((pred_j - joints_all) ** 2)) * 1000.0)
@@ -190,11 +169,11 @@ class BodyTrainer:
 
         # Partition non-root bones disjointly across regions via skinning-mask affinity
         region_to_joints: Dict[str, List[int]] = {r.name: [] for r in regions}
-        joint_region_map: Dict[int, int] = {}
-        reg_name_to_idx = {r.name: i for i, r in enumerate(regions)}
         jname_to_idx = {n: i for i, n in enumerate(skel.joint_names)}
 
         def _mirror_joint_name(jn: str) -> Optional[str]:
+            if arch.joint_plan and arch.joint_plan.mirrors:
+                return arch.joint_plan.mirrors.get(jn)
             if jn.endswith(".L"):
                 cand = jn[:-2] + ".R"
                 return cand if cand in jname_to_idx else None
@@ -215,87 +194,33 @@ class BodyTrainer:
                 return cand if cand in jname_to_idx else None
             return None
 
-        mean_j = joints_all.mean(axis=0).astype(np.float32)  # (J, 3)
-        reg_centroids = np.stack([mean_v[r.vertex_indices].mean(axis=0) for r in regions], axis=0)
-
-        # Pure local_shape surface transition regions matching UE 5.9 `body_model.dna`:
-        # Structural limb/torso bones belong to the 16 structural `local_joint` regions (bicep/upperarm,
-        # forearm, hand, thigh, calf, foot, shoulders, neck_01, spine_03, pelvis), while helper bones
-        # (like `l_breast_helper`, `l_elbow_corr`, `l_glute_helper`) remain on their own local region!
-        _SHAPE_ONLY_REGIONS = {
-            "head", "spine_04", "back", "gluteus", "groin",
-            "elbow_l", "elbow_r", "wrist_l", "wrist_r", "knee_l", "knee_r",
-            "breast_l", "breast_r",
-        }
-        structural_reg_mask = np.array([r.name not in _SHAPE_ONLY_REGIONS for r in regions], dtype=bool)
-        has_structural_subset = bool(structural_reg_mask.any())
-
-        def _joint_own_region(j_id: int, structural: bool = False) -> int:
-            # Include direct `twist` children's skin weights when a parent joint delegates skinning
-            # to procedural twist chains (e.g. Meta MHR `l_uparm`/`l_lowarm`/`l_upleg`/`l_lowleg`/`c_neck`)!
-            w_j = base_sw[:, j_id].copy()
-            for ch in range(J):
-                if skel.parent_indices[ch] == j_id and "twist" in skel.joint_names[ch].lower():
-                    w_j += base_sw[:, ch]
-            if float(w_j.sum()) > 1e-5:
-                scores = norm_masks @ w_j
-                if structural and has_structural_subset:
-                    scores = np.where(structural_reg_mask, scores, -1.0)
-                return int(np.argmax(scores))
-            dists = np.linalg.norm(reg_centroids - mean_j[j_id][None, :], axis=1)
-            if structural and has_structural_subset:
-                dists = np.where(structural_reg_mask, dists, 1e9)
-            return int(np.argmin(dists))
-
-        # CRITICAL KINEMATIC RULE (1:1 aligned with UE 5.9 BodyShapeEditor):
-        # A structural joint's `local_translation = J[j] - J[parent(j)]` IS the bone-segment length
-        # of its PARENT bone (e.g. `l_lowarm`'s offset from `l_uparm` is the UPPERARM length!).
-        # Assigning structural chain joints to their PARENT's anatomical region ensures that scaling
-        # `bicep_l` / `upperarm_l` pushes `l_lowarm + forearm + hand` rigidly outward via FK with ZERO elbow pinching!
-        # (Leaf/helper/surface bones like `l_breast_helper` keep their own anatomical region.)
-        child_counts = np.zeros(J, dtype=np.int32)
-        for p_idx in skel.parent_indices:
-            if 0 <= p_idx < J:
-                child_counts[p_idx] += 1
-
-        is_mhr = arch.name.startswith("meta_mhr")
+        plan = arch.joint_plan
         core = set(joint_estimator.core_joints)
-        for j in range(1, J):
-            if j not in core:
-                continue
-            if is_mhr:
-                owner = _mhr_joint_region(skel.joint_names[j])
-                if owner:
+        if plan is not None:
+            for j in sorted(core):
+                owner = plan.owners.get(skel.joint_names[j])
+                if owner is not None:
                     region_to_joints[owner].append(j)
-                continue
-            p = skel.parent_indices[j]
-            jn_l = skel.joint_names[j].lower()
-            is_helper = (
-                skel.is_bd_corrective(j)
-                or ("_helper" in jn_l)
-                or ("_corr" in jn_l)
-                or (j in skel.surface_joint_vertex_map)
-            )
-            if is_helper:
-                best_r = _joint_own_region(j, structural=False)
-            elif p <= 0 or ("clavicle" in jn_l):
-                # Root-parented entry joints and clavicles belong to their own structural region (e.g. clavicle -> shoulders)
-                best_r = _joint_own_region(j, structural=True)
-            else:
-                # Assign by PARENT segment's structural region whenever parent is a non-root anatomical bone
-                # (so `l_lowarm` -> `bicep_l`, `l_wrist` -> `forearm_l`, `l_lowleg` -> `thigh_l`, `l_foot` -> `calf_l`!)
-                p_name_l = skel.joint_names[p].lower()
-                if p_name_l in ("root", "body_world"):
-                    best_r = _joint_own_region(j, structural=True)
+        else:
+            # Unannotated rigs use the influence of the proximal segment.
+            centers = np.stack([mean_v[r.vertex_indices].mean(0) for r in regions])
+            for j in sorted(core):
+                parent = skel.parent_indices[j]
+                if parent < 0:
+                    continue
+                source = parent if skel.parent_indices[parent] >= 0 else j
+                affinity = norm_masks @ base_sw[:, source]
+                if affinity.max() > 0:
+                    owner = int(affinity.argmax())
                 else:
-                    best_r = _joint_own_region(p, structural=True)
-            joint_region_map[j] = best_r
-            region_to_joints[regions[best_r].name].append(j)
+                    center = joints_all[:, source].mean(0)
+                    owner = int(np.linalg.norm(centers - center, axis=1).argmin())
+                region_to_joints[regions[owner].name].append(j)
 
         # In bilateral mode, ensure paired L/R regions own exact mirrored joint lists (strictly disjoint from other regions!)
         is_bilateral = (getattr(arch, "symmetry_mode", "bilateral") or "bilateral").lower() == "bilateral"
         reg_by_name = {r.name: r for r in regions}
-        if is_bilateral:
+        if is_bilateral and plan is None:
             seen_pair_j: set = set()
             for r in regions:
                 p = r.symmetric_partner
@@ -341,26 +266,23 @@ class BodyTrainer:
         # Match runtime floor-grounding exactly: keep root vertical height `up_ax` while keeping X/Z at mean_lt[0]
         t_hat_all[:, 0, up_ax] = t_all[:, 0, up_ax]
 
-        # In MHR the zero-offset wrist is a child of a coincident twist node.
-        # Fit the core elbow-to-wrist vector, then expand onto the actual rig.
-        wrist_parents = {}
-        if is_mhr:
+        # A coincident dependent parent may carry a structural endpoint's translation.
+        carriers = {}
+        followers = []
+        if plan and (plan.carriers or plan.followers):
+            carriers = {jname_to_idx[k]: jname_to_idx[v] for k, v in plan.carriers.items()}
+            followers = [jname_to_idx[n] for n in plan.followers]
             t_all = t_all.copy()
-            for side in ("l", "r"):
-                wrist = jname_to_idx[side + "_wrist"]
-                twist = skel.parent_indices[wrist]
-                elbow = skel.parent_indices[twist]
-                wrist_parents[wrist] = twist
-                t_all[:, wrist] = (joints_all[:, wrist] - joints_all[:, elbow]) @ R_rest_w[elbow]
+            for end, carrier in carriers.items():
+                parent = skel.parent_indices[carrier]
+                t_all[:, end] = (joints_all[:, end] - joints_all[:, parent]) @ R_rest_w[parent]
             rig_mean = mean_lt
             mean_lt = t_all.mean(axis=0)
 
         def _fit_joint_pca_basis(region_name: str, dt_mat: np.ndarray, mean_dirs: np.ndarray) -> np.ndarray:
-            """Use constrained axial projection for single-length MHR channels."""
             limit = self.cfg.max_regional_joint_modes
-            if is_mhr:
-                part = region_name[:-2] if region_name.endswith(("_l", "_r")) else region_name
-                limit = _MHR_JOINT_LIMITS[part]
+            if plan and region_name in plan.limits:
+                limit = plan.limits[region_name]
                 if limit > 1:
                     # Keep only observed dimensions, never amplify numerical noise.
                     _, singular, vt = np.linalg.svd(dt_mat, full_matrices=False)
@@ -415,6 +337,11 @@ class BodyTrainer:
                 and len(j_list) == len(region_to_joints[pname])
             ):
                 p_list = region_to_joints[pname]
+                if plan and plan.mirrors:
+                    paired = [plan.mirrors.get(skel.joint_names[j]) for j in j_list]
+                    if set(paired) != {skel.joint_names[j] for j in p_list}:
+                        raise ValueError(f"Inconsistent mirror ownership between {rname} and {pname}")
+                    p_list = [jname_to_idx[n] for n in paired]
                 dt_l = (t_all[:, j_list, :] - mean_lt[None, j_list, :]).astype(np.float32)  # (N, |Jr|, 3)
                 dt_r = (t_all[:, p_list, :] - mean_lt[None, p_list, :]).astype(np.float32)
                 # Exact orientation-invariant bilateral mirror operator between right parent frame and left parent frame:
@@ -423,8 +350,8 @@ class BodyTrainer:
                 Sx = np.diag([-1.0, 1.0, 1.0]).astype(np.float32)
                 M_r2l = np.zeros((len(j_list), 3, 3), dtype=np.float32)
                 for loc_k, (jl_idx, jr_idx) in enumerate(zip(j_list, p_list)):
-                    pl = skel.parent_indices[wrist_parents.get(jl_idx, jl_idx)]
-                    pr = skel.parent_indices[wrist_parents.get(jr_idx, jr_idx)]
+                    pl = skel.parent_indices[carriers.get(jl_idx, jl_idx)]
+                    pr = skel.parent_indices[carriers.get(jr_idx, jr_idx)]
                     Rpl = R_rest_w[pl] if pl >= 0 else np.eye(3, dtype=np.float32)
                     Rpr = R_rest_w[pr] if pr >= 0 else np.eye(3, dtype=np.float32)
                     M_r2l[loc_k] = (Rpl.T @ Sx @ Rpr).astype(np.float32)
@@ -513,10 +440,10 @@ class BodyTrainer:
             t_hat_all[:, j_list, :] += (C_loc @ B_loc_w.T).reshape(N, len(j_list), 3)
             fitted_j_regions.add(rname)
 
-        if is_mhr:
+        if carriers or followers:
             mean_lt = rig_mean
-            for wrist, twist in wrist_parents.items():
-                t_all[:, wrist] = (joints_all[:, wrist] - joints_all[:, twist]) @ R_rest_w[twist]
+            for endpoint, carrier in carriers.items():
+                t_all[:, endpoint] = (joints_all[:, endpoint] - joints_all[:, carrier]) @ R_rest_w[carrier]
             # Compile dependent shaft translations into the same raw columns.
             # No helper coordinates enter the covariance or add coefficients.
             t_hat_all[:, 1:] = mean_lt[None, 1:]
@@ -524,15 +451,18 @@ class BodyTrainer:
                 if not basis.shape[1]:
                     continue
                 offsets = basis.reshape(J, 3, -1)
-                for wrist, twist in wrist_parents.items():
-                    offsets[twist] = offsets[wrist]
-                    offsets[wrist] = 0
-                for j in skel.dependent_joint_indices:
-                    if "twist" not in skel.joint_names[j] or j in wrist_parents.values():
+                for endpoint, carrier in carriers.items():
+                    # A helper inside a chain carries its fraction of the length.
+                    # A coincident parent carries the entire translation.
+                    alpha = joint_estimator.joint_joint_matrix[endpoint, carrier] if carrier in followers else 1.
+                    offsets[carrier] = alpha * offsets[endpoint]
+                    offsets[endpoint] = (1 - alpha) * R_rest_w[carrier].T @ R_rest_w[skel.parent_indices[carrier]] @ offsets[endpoint]
+                for j in followers:
+                    if j in carriers.values():
                         continue
                     for end in np.flatnonzero(joint_estimator.joint_joint_matrix[:, j]):
                         if end != skel.parent_indices[j]:
-                            src = wrist_parents.get(end, end)
+                            src = carriers.get(end, end)
                             offsets[j] += joint_estimator.joint_joint_matrix[end, j] * offsets[src]
                 t_hat_all += (c_joint_by_region[region_name] @ basis.T).reshape(N, J, 3)
 
@@ -553,7 +483,8 @@ class BodyTrainer:
         rest_r_t = torch.tensor(skel.rest_local_rotations_xyz, dtype=torch.float32, device=self.device)
         mean_lt_t = torch.tensor(mean_lt, dtype=torch.float32, device=self.device)
         _, inv_bind_mean = compute_bind_matrices(mean_lt_t, rest_r_t, skel.parent_indices)
-        sw_t = torch.tensor(base_sw, dtype=torch.float32, device=self.device)
+        morph_sw = arch.identity_weights if arch.identity_weights is not None else base_sw
+        sw_t = torch.tensor(morph_sw, dtype=torch.float32, device=self.device)
 
         with torch.no_grad():
             v_all_t = torch.tensor(verts_all, dtype=torch.float32, device=self.device)
@@ -563,6 +494,10 @@ class BodyTrainer:
 
         mean_v_soft = v_soft_all.mean(axis=0).astype(np.float32)
         delta_soft = (v_soft_all - mean_v_soft[None, :, :]).astype(np.float32)  # (N, V, 3)
+        kernel = None
+        if self.cfg.displacement_smoothing_m > 0:
+            from ..calibration.identity import spatial_filter
+            kernel = spatial_filter(mean_v_soft, self.cfg.displacement_smoothing_m)
 
         regional_bases: Dict[str, np.ndarray] = {}
         regional_stds: Dict[str, np.ndarray] = {}
@@ -572,19 +507,26 @@ class BodyTrainer:
 
         for r_i, region in enumerate(regions):
             rname = region.name
-            reg_data = delta_soft * norm_masks[r_i][None, :, None]
-            R_flat = reg_data.reshape(N, V * 3)
-            _, Sr, Vtr = np.linalg.svd(R_flat, full_matrices=False)
-            er = Sr ** 2
+            # The local SVD only needs supported vertices and the retained right vectors.
+            active = norm_masks[r_i] > 0
+            reg_data = delta_soft[:, active] * norm_masks[r_i, active][None, :, None]
+            R_flat = reg_data.reshape(N, -1).astype(np.float64)
+            ev, u = np.linalg.eigh(R_flat @ R_flat.T)
+            er = np.maximum(ev[::-1], 0)
             if float(er.sum()) <= 1e-12:
                 regional_bases[rname] = np.zeros((V * 3, 0), dtype=np.float32)
                 regional_stds[rname] = np.zeros((0,), dtype=np.float32)
                 continue
-            kr = int(np.searchsorted(np.cumsum(er) / float(er.sum()), 0.995) + 1)
-            kr = max(1, min(kr, self.cfg.max_regional_modes, Vtr.shape[0]))
-            rb = Vtr[:kr].T.astype(np.float32)  # (3V, kr)
-            rc = (R_flat @ rb).astype(np.float32)  # (N, kr)
-            regional_bases[rname] = rb
+            keep = self.cfg.variance_ratio if arch.scale_measurement else 0.995
+            kr = int(np.searchsorted(np.cumsum(er) / float(er.sum()), keep) + 1)
+            kr = max(1, min(kr, self.cfg.max_regional_modes, int((er > er[0] * 1e-12).sum())))
+            ur, sr = u[:, ::-1][:, :kr], np.sqrt(er[:kr])
+            rc = (ur * sr).astype(np.float32)
+            rb = np.zeros((V, 3, kr), dtype=np.float32)
+            rb[active] = (R_flat.T @ (ur / sr)).reshape(-1, 3, kr)
+            if kernel is not None:
+                rb[:] = (kernel @ rb.reshape(V, -1)).reshape(V, 3, kr)
+            regional_bases[rname] = rb.reshape(V * 3, kr)
             regional_stds[rname] = np.std(rc, axis=0).astype(np.float32)
             c_shape_by_region[rname] = rc
 
@@ -1012,12 +954,10 @@ class BodyTrainer:
         # Restrict each RBF solver column STRICTLY to anatomically local corrective/helper/twist joints!
         # Prevents cross-body leakage (e.g. left arm raise NEVER touches right chest or left thigh!)
         driver_joints = {dj for solver in schema.rbf_solvers for dj in solver.driver_joint_indices}
-        bd_aux_joints = {
-            idx for idx, jn in enumerate(skel.joint_names)
-            if skel.is_bd_corrective(idx) or any(k in jn.lower() for k in ("clavicle", "_helper", "_corr"))
-        }
+        extra = arch.joint_plan.correctives if arch.joint_plan else []
+        auxiliary = {skel.joint_index(name) for name in extra}
         active_corr_joints = (
-            set(skel.surface_joint_vertex_map.keys()) | set(skel.dependent_joint_indices) | bd_aux_joints
+            set(skel.surface_joint_vertex_map.keys()) | set(skel.dependent_joint_indices) | auxiliary
         ) - driver_joints
         if not active_corr_joints:
             active_corr_joints = {j for j in range(J) if j not in driver_joints}

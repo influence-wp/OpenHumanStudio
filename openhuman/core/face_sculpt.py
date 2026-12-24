@@ -106,6 +106,17 @@ class FaceLandmark:
 
 def discover_face_landmarks(pm: PatchBlendModel) -> List[FaceLandmark]:
     """Auto-discover ~28 paired L/R + midline face sculpting landmarks on ANY PatchBlendModel topology."""
+    if pm.archetype.body_vertex_indices is not None:
+        base = pm.archetype.vertices
+        landmarks = []
+        for i, region in enumerate(pm.archetype.regions):
+            vertex = int(pm.archetype.landmarks[region.name])
+            support = base[region.vertex_indices[region.weights >= .3 * region.weights.max()]]
+            radius = float(np.median(np.linalg.norm(support-base[vertex], axis=1))) * 1000
+            landmarks.append(FaceLandmark(region.name, region.name, "face", vertex, i,
+                                          region.name, region.symmetric_partner,
+                                          region.symmetric_partner is None, radius))
+        return landmarks
     J = pm.num_joints
     V = pm.num_vertices
     v0 = pm.base_packed[J:].detach().cpu().numpy().astype(np.float32)  # (V, 3)

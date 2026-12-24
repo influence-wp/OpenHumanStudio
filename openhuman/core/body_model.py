@@ -15,14 +15,14 @@ Architecture mirrors `MetaHumanCoreTechLib/bodyshapeeditor/src/BodyShapeEditor.c
    - `V_soft = mean_v + BlendshapeMatrix @ raw_shape + vertex_deltas`
    - `V_neutral = LBS(V_soft, W_base, T_bind, T_bind_mean^-1)` (feet grounded at Y=0)
    - Supports independent `BodyAttribute` ("both" / "skeleton" / "shape") editing and blending!
-3. Adaptive Skinning & RBF Corrective Matrices (`SparseMatrixPCA`):
+3. Adaptive Skinning (`SparseMatrixPCA`):
    - Driven strictly by `global_hat` (projected from total raw controls), matching MetaHuman 1:1!
 4. JointEstimator (`V * M_jv * M_jj`) + Shortest-Arc `fix_joint_orients` + Extensible `MeasurementContourSpec` solver.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 import json
@@ -37,17 +37,13 @@ from .rig_logic import OpenRigLogic
 from .semantic_map import SemanticRegressor
 from .skinning import (
     compute_bind_matrices,
-    euler_xyz_to_matrix,
     fix_joint_orients,
     forward_kinematics,
     inverse_lbs,
     lbs,
-    matrix_to_quaternion,
-    RBFLogicLayer,
-    TwistSwingLayer,
 )
 from .sparse_pca import SparseMatrixPCA
-from .specs import ArchetypeSpec, MeasurementContourSpec, RBFSolverSpec
+from .specs import ArchetypeSpec, MeasurementContourSpec
 
 
 def _eval_contour_points_torch(vertices: torch.Tensor, spec: MeasurementContourSpec) -> Optional[torch.Tensor]:
@@ -171,8 +167,6 @@ class BodyState:
     semantic_values: Dict[str, float] = field(default_factory=dict)  # optional dataset semantic projection
     skeleton_proportion_scales: Dict[str, float] = field(default_factory=dict)  # legacy/optional explicit bone multiplier
     skin_mode_deltas: Optional[np.ndarray] = None  # diagnostic skinning PCA offsets
-    rbf_scale: float = 1.0  # runtime RBF corrective gain (0=off, 1=full)
-    enable_twist_swing: bool = True
     uniform_scale: float = 1.0
     vertex_deltas: Optional[np.ndarray] = None  # (V, 3) non-parametric sculpted/conformed detail
     vertex_delta_scale: float = 1.0
@@ -196,8 +190,6 @@ class BodyState:
             semantic_values=dict(self.semantic_values),
             skeleton_proportion_scales=dict(self.skeleton_proportion_scales),
             skin_mode_deltas=None if self.skin_mode_deltas is None else self.skin_mode_deltas.copy(),
-            rbf_scale=float(self.rbf_scale),
-            enable_twist_swing=bool(self.enable_twist_swing),
             uniform_scale=float(self.uniform_scale),
             vertex_deltas=None if self.vertex_deltas is None else self.vertex_deltas.copy(),
             vertex_delta_scale=float(self.vertex_delta_scale),
@@ -299,6 +291,8 @@ class BodyModel(nn.Module):
                 else np.ones((V, J), dtype=np.float32) / max(J, 1)
             )
             self.register_buffer("base_skin_weights", torch.tensor(base_sw, dtype=torch.float32))
+            morph_sw = archetype.identity_weights if archetype.identity_weights is not None else base_sw
+            self.register_buffer("identity_weights", torch.as_tensor(morph_sw, dtype=torch.float32), persistent=False)
             _, inv_bind_mean = compute_bind_matrices(
                 torch.tensor(mean_lt, dtype=torch.float32),
                 torch.tensor(rest_r, dtype=torch.float32),
@@ -382,10 +376,6 @@ class BodyModel(nn.Module):
                 self.regional_joint_stds[rname] = np.zeros((0,), dtype=np.float32)
                 self.skeleton_pca_controls[rname] = []
 
-        self.rbf_layer = RBFLogicLayer(archetype.rig_schema.rbf_solvers) if archetype.rig_schema else RBFLogicLayer([])
-        self.twist_swing_layer = (
-            TwistSwingLayer(archetype.rig_schema.twist_swings) if archetype.rig_schema else TwistSwingLayer([])
-        )
         self._fast_jv = (
             self.joint_estimator.vertex_joint_matrix @ self.joint_estimator.joint_joint_matrix
         ).T.astype(np.float32)
@@ -504,7 +494,7 @@ class BodyModel(nn.Module):
             bind_canon, inv_bind_canon = compute_bind_matrices(
                 t_bind, self.rest_local_rotations, self.archetype.skeleton.parent_indices
             )
-            v_canon = lbs(v_soft, self.base_skin_weights, bind_canon, self.inv_bind_mean)
+            v_canon = lbs(v_soft, self.identity_weights, bind_canon, self.inv_bind_mean)
             sw_t = self.base_skin_weights
         else:
             v_canon = self.evaluate_neutral_vertices_torch(
@@ -524,7 +514,6 @@ class BodyModel(nn.Module):
             pelv_idx = next((i for i, n in enumerate(jnames) if n.lower() in ("pelvis", "root", "hips")), 0)
             delta_r = delta_r.clone()
             delta_r[pelv_idx] = delta_r[pelv_idx] + pose_rigid_pelvis_rot
-        delta_r = self.twist_swing_layer(delta_r)
 
         wm_posed = forward_kinematics(t_bind, rest_r_t, self.archetype.skeleton.parent_indices, pose_rotations_xyz=delta_r)
         v_posed = lbs(v_canon, sw_t, wm_posed, inv_bind_canon)
@@ -628,7 +617,7 @@ class BodyModel(nn.Module):
                 wm_batch = forward_kinematics(lt_batch, lr_batch, self.archetype.skeleton.parent_indices)
                 v0_batch = self.mean_vertices.unsqueeze(0).expand(N_rj, -1, -1)
                 inv_b_batch = self.inv_bind_mean.unsqueeze(0).expand(N_rj, -1, -1, -1)
-                v_pert = lbs(v0_batch, self.base_skin_weights, wm_batch, inv_b_batch)
+                v_pert = lbs(v0_batch, self.identity_weights, wm_batch, inv_b_batch)
                 # Preserve floor grounding identically to _eval_hierarchical_neutral!
                 floor_delta = v_pert[:, :, ax].min(dim=1).values - self._floor_pivot_y
                 v_pert[:, :, ax] = v_pert[:, :, ax] - floor_delta.unsqueeze(1)
@@ -890,7 +879,7 @@ class BodyModel(nn.Module):
                 t_bind = t_bind + (self.joint_pca_matrix @ r_joint).reshape(J, 3)
 
             bind_new = forward_kinematics(t_bind, self.rest_local_rotations, self.archetype.skeleton.parent_indices)
-            v = lbs(v_soft, self.base_skin_weights, bind_new, self.inv_bind_mean)
+            v = lbs(v_soft, self.identity_weights, bind_new, self.inv_bind_mean)
 
             # Ground feet at Y=0 (or Z=0) cleanly while preserving gradients
             floor_y = v[:, ax].min()
@@ -1024,14 +1013,12 @@ class BodyModel(nn.Module):
             t_t = torch.tensor(t_bind, dtype=torch.float32, device=dev)
             v_soft_t = torch.tensor(v_soft, dtype=torch.float32, device=dev)
             bind_new, inv_bind_new = compute_bind_matrices(t_t, self.rest_local_rotations, self.archetype.skeleton.parent_indices)
-            v_t = lbs(v_soft_t, self.base_skin_weights, bind_new, self.inv_bind_mean)
+            v_t = lbs(v_soft_t, self.identity_weights, bind_new, self.inv_bind_mean)
 
             # Preserve custom conformed stance as the active neutral baseline (NO forced Unpose unless pose_blend > 0!)
             if state.conformed_pose_rotations_xyz is not None and (1.0 - float(state.pose_blend)) > 1e-4:
                 stance_f = 1.0 - float(np.clip(state.pose_blend, 0.0, 1.0))
                 stance_r = torch.tensor(state.conformed_pose_rotations_xyz * stance_f, dtype=torch.float32, device=dev)
-                if state.enable_twist_swing:
-                    stance_r = self.twist_swing_layer(stance_r)
                 bind_stance = forward_kinematics(t_t, self.rest_local_rotations, self.archetype.skeleton.parent_indices, pose_rotations_xyz=stance_r)
                 v_t = lbs(v_t, self.base_skin_weights, bind_stance, inv_bind_new)
                 wj_np = bind_stance[:, :3, 3].cpu().numpy()
@@ -1189,19 +1176,7 @@ class BodyModel(nn.Module):
                     lr_t = torch.tensor(local_r, dtype=torch.float32, device=dev)
                     _, inv_b = compute_bind_matrices(lt_t, lr_t, skel.parent_indices)
                     pose_r = torch.tensor(state.pose_rotations_xyz, dtype=torch.float32, device=dev)
-                    delta_t = torch.zeros_like(lt_t)
-                    delta_r = pose_r.clone()
-                    if self.rbf_pca is not None and state.rbf_scale != 0.0:
-                        rbf_mat = self.predict_rbf_joint_matrix(global_hat, state.uniform_scale) * float(state.rbf_scale)
-                        if rbf_mat.size > 0:
-                            rbf_act = self.rbf_layer(pose_r)
-                            dof = self.archetype.rig_schema.dof_per_joint if self.archetype.rig_schema else 6
-                            rbf_d = (torch.tensor(rbf_mat, dtype=torch.float32, device=dev) @ rbf_act).reshape(skel.num_joints, dof)
-                            delta_t = delta_t + rbf_d[:, :3]
-                            delta_r = delta_r + rbf_d[:, 3:6]
-                    if state.enable_twist_swing:
-                        delta_r = self.twist_swing_layer(delta_r)
-                    wm = forward_kinematics(lt_t + delta_t, lr_t, skel.parent_indices, pose_rotations_xyz=delta_r)
+                    wm = forward_kinematics(lt_t, lr_t, skel.parent_indices, pose_rotations_xyz=pose_r)
                     sw_t = torch.tensor(skin_w, dtype=torch.float32, device=dev)
                     out_v = lbs(v_t, sw_t, wm, inv_b).cpu().numpy()
                     world_j = wm[:, :3, 3].cpu().numpy()
@@ -1227,7 +1202,7 @@ class BodyModel(nn.Module):
         state: BodyState,
         evaluate_pose: bool = True,
     ) -> Dict[str, object]:
-        """Full precision evaluation (Hierarchical Skeleton/Shape PCA + FixJointOrients + Skin/RBF SparsePCA + Pose)."""
+        """Evaluate body shape and optional direct FK/LBS preview without rig correctives."""
         dev = self.mean_vertices.device
         skel = self.archetype.skeleton
 
@@ -1246,7 +1221,6 @@ class BodyModel(nn.Module):
             local_t, local_r, world_j = self.joint_estimator.estimate_local_bind_pose(skel, neutral_np, self.archetype.vertices)
             global_hat = state.global_coeffs.astype(np.float32)
 
-        # Skinning & RBF SparseMatrixPCA driven strictly by projected global_hat!
         skin_w = self.predict_skin_weights(global_hat, state.skin_mode_deltas)
 
         # Optional explicit proportion scales (identity when unused)
@@ -1261,8 +1235,6 @@ class BodyModel(nn.Module):
             for m_spec in self.archetype.measurements
         }
 
-        rbf_mat = self.predict_rbf_joint_matrix(global_hat, state.uniform_scale) * float(state.rbf_scale)
-
         out_verts = neutral_np
         with torch.no_grad():
             lt_t = torch.tensor(local_t, dtype=torch.float32, device=dev)
@@ -1271,19 +1243,7 @@ class BodyModel(nn.Module):
 
             if evaluate_pose and state.pose_rotations_xyz is not None:
                 pose_r = torch.tensor(state.pose_rotations_xyz, dtype=torch.float32, device=dev)
-                delta_t = torch.zeros_like(lt_t)
-                delta_r = pose_r.clone()
-                if rbf_mat.size > 0 and state.rbf_scale != 0.0:
-                    rbf_act = self.rbf_layer(pose_r)
-                    dof = self.archetype.rig_schema.dof_per_joint if self.archetype.rig_schema else 6
-                    J = skel.num_joints
-                    rbf_delta = (torch.tensor(rbf_mat, dtype=torch.float32, device=dev) @ rbf_act).reshape(J, dof)
-                    delta_t = delta_t + rbf_delta[:, :3]
-                    delta_r = delta_r + rbf_delta[:, 3:6]
-
-                if state.enable_twist_swing:
-                    delta_r = self.twist_swing_layer(delta_r)
-                world_mats = forward_kinematics(lt_t + delta_t, lr_pose_base, skel.parent_indices, pose_rotations_xyz=delta_r)
+                world_mats = forward_kinematics(lt_t, lr_pose_base, skel.parent_indices, pose_rotations_xyz=pose_r)
                 sw_t = torch.tensor(skin_w, dtype=torch.float32, device=dev)
                 out_verts = lbs(neutral_v, sw_t, world_mats, inv_bind).cpu().numpy()
                 world_mats_np = world_mats.cpu().numpy()
@@ -1303,7 +1263,6 @@ class BodyModel(nn.Module):
             "neutral_world_joints": world_j,
             "world_matrices": world_mats_np,
             "skin_weights": skin_w,
-            "rbf_joint_matrix": rbf_mat,
             "measurements": meas,
             "estimated_semantics": est_sem,
             "global_hat": global_hat,
@@ -1426,7 +1385,7 @@ class BodyModel(nn.Module):
                 spec_map[m.alias] = m
                 spec_map[m.alias.lower()] = m
 
-        is_mhr = self.archetype.name.startswith("meta_mhr")
+        staged_solver = self.archetype.staged_solver
         active_pairs: List[Tuple[MeasurementContourSpec, float]] = []
         seen_names: set = set()
         for k, v in state.measurement_targets.items():
@@ -1434,7 +1393,7 @@ class BodyModel(nn.Module):
             if m is not None and m.name not in seen_names:
                 val_f = float(v)
                 # Humanoit applies metric ranges in the editor, including scale and unlock.
-                if not is_mhr or m.kind.lower() == "semantic":
+                if not staged_solver or m.kind.lower() == "semantic":
                     if m.min_value is not None:
                         val_f = max(val_f, float(m.min_value))
                     if m.max_value is not None:
@@ -1444,20 +1403,28 @@ class BodyModel(nn.Module):
         if not active_pairs:
             return self.evaluate_state(state, evaluate_pose=False)["measurements"]
 
+        size_name = self.archetype.scale_measurement
+        size_target = next((t for m, t in active_pairs if m.name == size_name), None)
+        if size_target is not None and size_target <= 0:
+            raise ValueError("Size must be positive")
+
         # Optional editor mode adds a height target before the standard solve.
         if state.fat_mode == "stable" and "Fat" in seen_names and "Height" not in seen_names and "Height" in spec_map:
             current = self.evaluate_fast_interactive(state, evaluate_pose=False, compute_measurements=True)
             active_pairs.append((spec_map["Height"], current["measurements"]["Height"]))
 
         if prior_weight is None:
-            prior_weight = 1.0 if is_mhr else 0.08
-        semantic_weight = 10.0 if is_mhr else 25.0
+            prior_weight = 0.005 if size_name else (1.0 if staged_solver else 0.08)
+        semantic_weight = 10.0 if staged_solver else 25.0
         # Fast-path fallback for legacy v2 non-hierarchical models
         if not self.hierarchical_mode:
             return self._solve_measurements_legacy_v2(state, active_pairs, prior_weight, max(steps, 60), lr)
 
         sc = float(state.uniform_scale)
-        if is_mhr and sc not in (0.0, 1.0):
+        if size_target is not None:
+            # Eliminate uniform scale. For an active height H, solve m(x) - (target/H) h(x) = 0.
+            sc = 1.0
+        elif staged_solver and sc not in (0.0, 1.0):
             # UE stores metric targets in model space. Scaling the Jacobian would
             # also change the measurement penalty relative to the shape prior.
             active_pairs = [(m, t if m.kind.lower() == "semantic" else t / sc) for m, t in active_pairs]
@@ -1520,7 +1487,7 @@ class BodyModel(nn.Module):
 
         # 1) GUI -> Symmetric initialization (mirrors BodyShapeEditor.cpp L6021)
         gui_init = self.state_to_gui_vector(state)
-        gui_prior = np.zeros(N_gui, dtype=np.float64)  # neutral anatomical prior = 0
+        gui_prior = gui_init if size_name else np.zeros(N_gui, dtype=np.float64)
         sym = (M_g2s @ gui_init).astype(np.float64)
 
         # Group active constraints by MetaHuman solve_hierarchy stage
@@ -1529,19 +1496,20 @@ class BodyModel(nn.Module):
             stages_map.setdefault(int(m_spec.solve_stage), []).append((m_spec, t_val))
 
         stage_regions = {}
-        if is_mhr:
-            for spec in self.archetype.measurements:
+        if staged_solver:
+            specs = [m for m, _ in active_pairs] if size_name else self.archetype.measurements
+            for spec in specs:
                 stage_regions.setdefault(spec.solve_stage, set()).update(spec.solve_regions)
             # Structural and surface channels are separate entries in the hierarchy.
             sym_to_regions = [{tag for tag in tags if tag.startswith("joint_")} or tags
                               for tags in sym_to_regions]
             local_regions = set().union(*sym_to_regions) - {"global"}
         ordered_stages = sorted(set(stages_map) | set(stage_regions))
-        if not is_mhr and 0 not in ordered_stages:
+        if not staged_solver and 0 not in ordered_stages:
             ordered_stages.insert(0, 0)
 
         involved_pairs: List[Tuple[MeasurementContourSpec, float]] = []
-        gn_iters = 2 if is_mhr else max(1, min(int(steps), 6))
+        gn_iters = 5 if size_name else (2 if staged_solver else max(1, min(int(steps), 6)))
         M_symEval_eff = (M_symEval * sc).astype(np.float32) if abs(sc - 1.0) > 1e-6 else M_symEval
 
         # With fixed bind rotations, only rows of the linear vertex map used
@@ -1582,9 +1550,13 @@ class BodyModel(nn.Module):
         for stage_id in ordered_stages:
             stage_items = stages_map.get(stage_id, [])
             involved_pairs.extend(stage_items)
-            if is_mhr:
+            if staged_solver:
                 stage_active_pairs = involved_pairs
                 unlock_regions = stage_regions[stage_id]
+                if size_name:
+                    unlock_regions = {r for m, _ in involved_pairs if m.name != size_name for r in m.solve_regions}
+                    if not unlock_regions:
+                        continue
             elif stage_id == 0 and not stage_items:
                 stage_active_pairs = active_pairs
                 unlock_regions = {"global"}
@@ -1616,7 +1588,9 @@ class BodyModel(nn.Module):
             )
             # UE uses all controls when a hierarchy entry (including "global")
             # has no local shape or joint group.
-            if is_mhr and not unlock_regions.issubset(local_regions):
+            if size_name and not np.any(used_mask):
+                raise ValueError(f"Unmapped measurement regions: {unlock_regions}")
+            if staged_solver and not size_name and not unlock_regions.issubset(local_regions):
                 used_mask[:] = True
             elif not np.any(used_mask):
                 used_mask[:] = True
@@ -1635,10 +1609,20 @@ class BodyModel(nn.Module):
                 AtA = float(prior_weight) * GtG_prior.copy()
                 Atb = float(prior_weight) * (G_sym.T @ (gwm_diag * (gui_prior - gui_cur)))
 
+                if size_target is not None:
+                    height, dh = self._eval_measurement_and_jacobian_sym(
+                        curr_v, raw_cur, spec_map[size_name], M_symEval_eff, M_s2r, v_map=v_map
+                    )
                 for m_spec, t_val in stage_active_pairs:
+                    if m_spec.name == size_name:
+                        continue
                     pred_v, jac = self._eval_measurement_and_jacobian_sym(
                         curr_v, raw_cur.astype(np.float32), m_spec, M_symEval_eff, M_s2r, v_map=v_map
                     )
+                    if size_target is not None and m_spec.kind != "semantic":
+                        ratio = t_val / size_target
+                        t_val = ratio * height
+                        jac = jac - ratio * dh
                     # Studio works in metres. Convert geometric residuals and derivatives to cm.
                     w_m = semantic_weight if m_spec.kind.lower() == "semantic" else 1e4
                     AtA += w_m * np.outer(jac, jac)
@@ -1647,7 +1631,7 @@ class BodyModel(nn.Module):
                 # Solve strictly over active `used_mask` submatrix via LAPACK Cholesky (~0.05-0.4 ms vs 70+ ms numpy BLAS!)
                 active_idx = np.flatnonzero(used_mask)
                 AtA_sub = AtA[np.ix_(active_idx, active_idx)]
-                AtA_sub[np.arange(len(active_idx)), np.arange(len(active_idx))] += 1e-2
+                AtA_sub[np.arange(len(active_idx)), np.arange(len(active_idx))] += 1e-5 if size_name else 1e-2
                 Atb_sub = Atb[active_idx]
                 try:
                     c_fac, low = scipy.linalg.cho_factor(AtA_sub, lower=True, check_finite=False)
@@ -1656,13 +1640,15 @@ class BodyModel(nn.Module):
                     dx_sub = np.linalg.lstsq(AtA_sub, Atb_sub, rcond=None)[0]
 
                 sym[active_idx] += dx_sub
+                if size_name and np.max(np.abs(dx_sub)) < 1e-5:
+                    break
 
         # 5) Exact 3-layer write-back: Symmetric -> GUI -> Raw -> PCA Delta (mirrors L6168-6190)
         gui_final = (M_s2g_f64 @ sym).astype(np.float32)
         if not np.all(np.isfinite(gui_final)):
             gui_final = gui_init
 
-        if is_mhr:
+        if staged_solver and not size_name:
             # BodyShapeEditor::Solve and UpdateGuiFromRawControls.
             raw = self.gui_to_raw_full @ gui_final
             center, radius = raw.mean(), 2 * raw.std()
@@ -1672,6 +1658,12 @@ class BodyModel(nn.Module):
             gui_final[:K_g] = self._r2g_np @ raw
             gui_final[K_g:] = raw - self._g2r_np @ gui_final[:K_g]
         self.gui_vector_to_state(state, gui_final)
+        if size_target is not None:
+            vertices = self._eval_hierarchical_neutral(state)[0]
+            h = compute_measurement_np(vertices, spec_map[size_name])
+            if h <= 1e-6:
+                raise ValueError("Degenerate size constraint")
+            state.uniform_scale *= size_target / h
 
         if self.semantic_map is not None:
             _, g_hat = self.compose_raw_controls_np(state)
@@ -1716,7 +1708,7 @@ class BodyModel(nn.Module):
         return self.evaluate_state(state, evaluate_pose=False)["measurements"]
 
     def build_character_rig(self, state: BodyState) -> OpenRigLogic:
-        """Regenerate a standalone animatable OpenRigLogic for this body character."""
+        """Export the shaped bind pose and all skin influences without pose correctives."""
         ev = self.evaluate_state(state, evaluate_pose=False)
         skel = self.archetype.skeleton
         from .specs import SkeletonSpec, RigSchema
@@ -1732,61 +1724,13 @@ class BodyModel(nn.Module):
             aim_vertex_targets=dict(skel.aim_vertex_targets),
             aim_joint_targets=dict(skel.aim_joint_targets),
         )
-        schema = self.archetype.rig_schema or RigSchema()
-        # Mirrors UE 5.9 BodyShapeEditor::ShiftRBFTargetsToPosedNeutral (L6193-6260):
-        # When keeping a custom conformed neutral stance (pose_blend < 1), shift RBF target quaternions
-        # by conj(q_custom) * q_target so animation starts cleanly at 0 in the custom conformed stance!
-        if (
-            state.conformed_pose_rotations_xyz is not None
-            and (1.0 - float(state.pose_blend)) > 1e-4
-            and schema.rbf_solvers
-        ):
-            from .skinning import _quat_mul
-            stance_r = torch.tensor(
-                state.conformed_pose_rotations_xyz * (1.0 - float(np.clip(state.pose_blend, 0.0, 1.0))),
-                dtype=torch.float32,
-            )
-            q_custom = matrix_to_quaternion(euler_xyz_to_matrix(stance_r))  # (J, 4) xyzw
-            q_inv = q_custom.clone()
-            q_inv[:, :3] = -q_inv[:, :3]
-            shifted_solvers: List[RBFSolverSpec] = []
-            for s_rbf in schema.rbf_solvers:
-                tq = torch.tensor(s_rbf.target_quaternions, dtype=torch.float32)  # (P, D, 4)
-                tq_new = tq.clone()
-                for d_i, j_idx in enumerate(s_rbf.driver_joint_indices):
-                    tq_new[:, d_i, :] = _quat_mul(q_inv[j_idx].unsqueeze(0).expand(tq.shape[0], -1), tq[:, d_i, :])
-                shifted_solvers.append(
-                    RBFSolverSpec(
-                        name=s_rbf.name,
-                        driver_joint_indices=list(s_rbf.driver_joint_indices),
-                        pose_names=list(s_rbf.pose_names),
-                        target_quaternions=tq_new.numpy().astype(np.float32),
-                        pose_control_indices=list(s_rbf.pose_control_indices),
-                        radius=s_rbf.radius,
-                        kernel=s_rbf.kernel,
-                        solver_type=s_rbf.solver_type,
-                        automatic_radius=s_rbf.automatic_radius,
-                    )
-                )
-            schema = RigSchema.from_dict(schema.to_dict())
-            schema.rbf_solvers = shifted_solvers
-
-        J = new_skel.num_joints
-        dof = schema.dof_per_joint
-        C = schema.num_total_controls
-        joint_mat = np.zeros((J * dof, C), dtype=np.float32)
-        if schema.num_rbf_controls > 0 and ev["rbf_joint_matrix"].size > 0:
-            rbf_start = C - schema.num_rbf_controls
-            joint_mat[:, rbf_start:] = ev["rbf_joint_matrix"]
-
+        schema = replace(self.archetype.rig_schema or RigSchema(), rbf_solvers=[], twist_swings=[])
         return OpenRigLogic(
             neutral_vertices=ev["neutral_vertices"],
             faces=self.archetype.faces,
             skeleton=new_skel,
             skin_weights=ev["skin_weights"],
             schema=schema,
-            joint_matrix=joint_mat,
-            blendshape_matrix=np.zeros((self.archetype.num_vertices * 3, C), dtype=np.float32),
         )
 
     def save(self, directory: str | Path) -> Path:

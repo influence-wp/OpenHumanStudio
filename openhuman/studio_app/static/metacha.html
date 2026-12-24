@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MetaCha · 角色塑形</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/metacha.css">
+<script type="importmap">{"imports":{"three":"__THREE__/build/three.module.js","three/addons/":"__THREE__/examples/jsm/"}}</script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 34 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 25V6l14 15L31 6v19M3 14l9 11m10 0 9-11"/></svg>MetaCha <span>Studio</span></div>
+  <label class="catalog"><span>模型</span><select id="profile" aria-label="模型类别"></select></label>
+  <div class="spacer"></div>
+  <a href="/calibration" target="_blank">资产标定 ↗</a>
+  <a href="/classic" target="_blank">经典工作区 ↗</a>
+  <button id="undo" title="撤销上一次编辑" disabled>↶ 撤销</button>
+  <button id="reset">重置</button>
+  <button id="export" class="primary">导出 OBJ ↓</button>
+</header>
+<main>
+  <aside id="library">
+    <section><div class="label">初始形态 <span id="identityCount"></span></div><div id="presets"></div></section>
+    <section class="choose">
+      <div class="tabs" id="tabs"><button data-tab="measure" class="on">测量</button><button data-tab="body">捏体</button><button data-tab="face">捏脸</button></div>
+      <div class="label" id="sectionLabel"></div>
+      <nav id="regions"></nav>
+    </section>
+    <div class="option"><span>左右镜像</span><input id="mirror" type="checkbox" checked aria-label="左右镜像"></div>
+  </aside>
+  <div id="stage">
+    <canvas id="canvas"></canvas>
+    <div class="stagebar">
+      <div id="directions" class="float">
+        <button data-view="free" class="on">三分之四</button><button data-view="front">正面</button><button data-view="side">侧面</button><button data-view="back">背面</button>
+      </div>
+      <div id="overlays" class="float">
+        <button id="weights">分区</button><button id="bones">骨架</button><button id="wire">线框</button>
+      </div>
+    </div>
+    <div id="loader">正在载入模型…</div>
+    <div id="tooltip" hidden></div>
+    <div id="legend" hidden></div>
+    <div class="stagefoot"><span id="tips">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="float"><button id="fit">全身</button><button id="head">头部</button></div></div>
+  </div>
+  <aside id="inspector">
+    <section class="heading"><div class="label" id="kind"></div><h1 id="title">形态参数</h1></section>
+    <div id="parameters"></div>
+    <section class="readout">
+      <div class="label">网格检查 <span id="qstate"></span></div>
+      <div id="quality"></div><div id="note" role="status"></div>
+    </section>
+  </aside>
+</main>
+<footer><div><i></i><span id="status">准备中</span></div><span id="meshInfo"></span><span class="spacer"></span><span id="selection"></span></footer>
+<script type="module" src="/static/metacha.js"></script>
+</body>
+</html>

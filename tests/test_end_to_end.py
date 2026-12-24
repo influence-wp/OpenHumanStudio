@@ -41,10 +41,10 @@ def test_mhr_auxiliary_names():
 def test_mhr_metahuman_regions():
     model_dir = Path(__file__).resolve().parents[1] / "outputs/industrial_v2/models/body_model"
     if not (model_dir / "body_model_meta.json").exists():
-        pytest.skip("Requires the trained MHR body model")
+        pytest.skip("Requires the trained metacha body model")
     model = BodyModel.load(model_dir)
-    if not model.archetype.name.startswith("meta_mhr"):
-        pytest.skip("Requires the trained MHR body model")
+    if not model.archetype.name.startswith(("metacha", "meta_mhr")):
+        pytest.skip("Requires the trained metacha body model")
     expected = set("head neck_01 shoulders spine_04 spine_03 back pelvis gluteus groin".split())
     for part in "bicep elbow forearm wrist hand thigh knee calf foot".split():
         expected.update((part + "_l", part + "_r"))
@@ -103,7 +103,7 @@ def test_mhr_metahuman_regions():
 def test_mhr_raw_deformation_is_independent_of_gui_decomposition():
     path = Path(__file__).resolve().parents[1] / "outputs/industrial_v2/models/body_model"
     if not (path / "body_model_meta.json").exists():
-        pytest.skip("Requires the trained MHR body model")
+        pytest.skip("Requires the trained metacha body model")
     model = BodyModel.load(path)
     state = model.create_state()
     state.global_coeffs[0] = 1.0
@@ -123,7 +123,7 @@ def test_mhr_surface_arm_measurements():
 
     path = Path(__file__).resolve().parents[1] / "outputs/industrial_v2/models/body_model"
     if not (path / "body_model_meta.json").exists():
-        pytest.skip("Requires the trained MHR body model")
+        pytest.skip("Requires the trained metacha body model")
     model = BodyModel.load(path)
     arch = model.archetype
     for name in ("Upper Arm Length", "Lower Arm Length"):
@@ -146,13 +146,13 @@ def test_mhr_surface_arm_measurements():
 @pytest.mark.parametrize("peak", [
     0.39,
     pytest.param(0.5377, marks=pytest.mark.xfail(
-        strict=True, raises=AssertionError, reason="MHR axillary faces reverse at the upper girth limit"
+        strict=True, raises=AssertionError, reason="metacha axillary faces reverse at the upper girth limit"
     )),
 ])
 def test_mhr_bicep_transition_with_pinned_arm_lengths(peak):
     path = Path(__file__).resolve().parents[1] / "outputs/industrial_v2/models/body_model"
     if not (path / "body_model_meta.json").exists():
-        pytest.skip("Requires the trained MHR body model")
+        pytest.skip("Requires the trained metacha body model")
     model = BodyModel.load(path)
     state = model.create_state()
     state.measurement_targets = {"Height": 1.784, "Upper Arm Length": 0.313,
@@ -230,7 +230,7 @@ def test_full_end_to_end_pipeline(tmp_path):
 
     # 2. Train BodyModel (including adaptive skinning + adaptive RBF)
     body_model, b_metrics = BodyTrainer(
-        BodyTrainConfig(rbf_opt_steps=40, device="cpu")
+        BodyTrainConfig(train_rbf_pca=True, rbf_opt_steps=40, device="cpu")
     ).train(body_ds_loaded)
     assert b_metrics.shape_recon_rmse_mm < 5.0
     assert b_metrics.joint_estimator_rmse_mm < 5.0
@@ -404,7 +404,7 @@ def test_rbf_no_dilution_and_posed_neutral_conform():
         ds.samples[i].pose_frames = []
 
     model, metrics = BodyTrainer(
-        BodyTrainConfig(min_global_modes=4, max_global_modes=6, rbf_opt_steps=40, device="cpu")
+        BodyTrainConfig(min_global_modes=4, max_global_modes=6, train_rbf_pca=True, rbf_opt_steps=40, device="cpu")
     ).train(ds)
     assert model.rbf_pca is not None
     assert metrics.rbf_pose_rmse_after_mm < metrics.rbf_pose_rmse_before_mm * 0.5
@@ -446,6 +446,7 @@ def test_rbf_no_dilution_and_posed_neutral_conform():
     solved = model.solve_measurements(conformed_state)
     assert abs(solved["height"] - (h0 + 0.03)) < 0.008
 
-    # Export character rig with ShiftRBFTargetsToPosedNeutral cleanly applied!
+    # Even a legacy model trained with RBF exports a passive body bind.
     rig = model.build_character_rig(conformed_state)
+    assert not rig.schema.rbf_solvers and not rig.schema.twist_swings
     assert rig.neutral_vertices.shape == target_v.shape
