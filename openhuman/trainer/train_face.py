@@ -376,7 +376,10 @@ class FaceTrainer:
                              "weights": np.ones(V, dtype=np.float32), "symmetric_partner": None, "gizmo_vertex_index": 0})()
         ]
 
-        base_sw_ref = arch.default_skin_weights.astype(np.float32) if arch.default_skin_weights is not None else None
+        # Surface anchors are already represented by their vertices. Counting
+        # them again would change the PCA metric when a support is added.
+        base_sw_ref = arch.identity_weights if arch.identity_weights is not None else arch.default_skin_weights
+        structural = np.asarray([j for j in range(J) if j not in skel.surface_joint_vertex_map], dtype=np.int32)
         # Pass 1A: build packed indices & blend weights for all patches first so we know exact normalized ownership
         patch_meta_tmp = []
         w_sum_packed = np.zeros(J + V, dtype=np.float32)
@@ -388,7 +391,7 @@ class FaceTrainer:
             v_w_full = np.zeros(V, dtype=np.float32)
             v_w_full[v_idx] = v_w
             j_w_all = np.zeros(J, dtype=np.float32)
-            for j in range(J):
+            for j in structural:
                 if base_sw_ref is not None and float(base_sw_ref[:, j].sum()) > 1e-4:
                     j_w_all[j] = float((base_sw_ref[:, j] @ v_w_full) / (float(base_sw_ref[:, j].sum()) + 1e-8))
                 else:
@@ -397,7 +400,7 @@ class FaceTrainer:
             j_idx = np.where(j_w_all > 0.04)[0].astype(np.int32)
             if len(j_idx) == 0:
                 j_dists = np.linalg.norm(base_packed[:J] - patch_center, axis=1)
-                j_idx = np.where(j_dists <= patch_radius)[0].astype(np.int32)
+                j_idx = structural[j_dists[structural] <= patch_radius]
                 j_w = np.exp(-((j_dists[j_idx] / max(patch_radius * 0.5, 1e-4)) ** 2)).astype(np.float32)
             else:
                 j_w = j_w_all[j_idx].astype(np.float32)
@@ -518,6 +521,8 @@ class FaceTrainer:
         for i, s in enumerate(dataset.samples):
             if s.skin_weights is not None and not np.allclose(s.skin_weights, base_sw):
                 per_id_skin[i] = s.skin_weights
+            elif not self.cfg.train_face_skin_pca:
+                per_id_skin[i] = base_sw
             else:
                 d_i = np.linalg.norm(verts_all[i, nz_v] - joints_all[i, nz_j], axis=1) + 0.015
                 ratio = np.clip((arch_d / d_i) ** 1.2, 0.5, 2.0)
@@ -580,6 +585,8 @@ class FaceTrainer:
                 rest_local_translations=loc_t,
                 rest_local_rotations_xyz=skel.rest_local_rotations_xyz.copy(),
                 core_joint_indices=list(skel.core_joint_indices),
+                dependent_joint_indices=list(skel.dependent_joint_indices),
+                surface_joint_vertex_map=dict(skel.surface_joint_vertex_map),
             )
             rig_i, errs_i = compiler.compile(
                 sample.neutral_vertices,
@@ -618,12 +625,14 @@ class FaceTrainer:
             rest_local_translations=mean_loc_t,
             rest_local_rotations_xyz=skel.rest_local_rotations_xyz.copy(),
             core_joint_indices=list(skel.core_joint_indices),
+            dependent_joint_indices=list(skel.dependent_joint_indices),
+            surface_joint_vertex_map=dict(skel.surface_joint_vertex_map),
         )
         mean_rig = OpenRigLogic(
             neutral_vertices=base_packed[J:],
             faces=arch.faces,
             skeleton=mean_skel,
-            skin_weights=per_id_skin.mean(axis=0).astype(np.float32),
+            skin_weights=per_id_skin.mean(axis=0, dtype=np.float64).astype(np.float32),
             schema=schema,
             joint_matrix=mean_jm,
             blendshape_matrix=mean_bm,

@@ -226,7 +226,7 @@ class PatchBlendModel(nn.Module):
         j0 = base_packed[:J].astype(np.float32)  # (J, 3)
         V = v0.shape[0]
         S = np.zeros((J, V), dtype=np.float32)
-        sw = archetype.default_skin_weights
+        sw = archetype.identity_weights if archetype.identity_weights is not None else archetype.default_skin_weights
         jnames = archetype.skeleton.joint_names if archetype.skeleton is not None else [f"j_{i}" for i in range(J)]
 
         # Build organ-driven eyeball/socket joint -> eyeball joint mapping (supports 1 cyclops eye, 3 eyes, or 2 human eyes)
@@ -241,7 +241,11 @@ class PatchBlendModel(nn.Module):
                             if jn in jnames:
                                 eyeball_pivot_ref[jnames.index(jn)] = ref_idx
 
+        anchors = archetype.skeleton.surface_joint_vertex_map if archetype.skeleton is not None else {}
         for j in range(J):
+            if j in anchors:
+                S[j, anchors[j]] = 1.0
+                continue
             jname = jnames[j].lower()
             dists = np.linalg.norm(v0 - j0[j][None, :], axis=1)
             min_d = float(dists.min())

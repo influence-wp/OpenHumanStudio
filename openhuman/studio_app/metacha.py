@@ -57,6 +57,7 @@ def describe(model):
                 faces=encode(a.faces, "<u4"), body=regions(a), face=regions(h),
                 head=encode(h.body_vertex_indices, "<u4"), poles=h.landmarks,
                 spheres=spheres, surfaces=surfaces, parents=sk.parent_indices,
+                headJoints=[sk.joint_index(name) for name in h.skeleton.joint_names],
                 core=sk.core_joint_indices, dependent=sk.dependent_joint_indices,
                 defaults={k: dict(v["measurements"]) for k, v in model.baselines.items()})
 

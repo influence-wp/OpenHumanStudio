@@ -56,6 +56,42 @@ def test_mesh_to_review(tmp_path, monkeypatch):
         require_review(ds, out)
 
 
+def test_local_support_preserves_parent_influence_and_correspondence(monkeypatch):
+    from metacha_creature_calibration.calibration import smal_face
+    from metacha_creature_calibration.calibration.paired import validate_pair
+    from metacha_creature_calibration.core.specs import JointPlan, SkeletonSpec
+    from metacha_creature_calibration.datasets.base import FaceDataset, FaceSample
+
+    # Two nearby but disconnected triangles represent opposite lip surfaces.
+    v = np.array([[-1, 0, 0], [1, 0, 0], [0, 1, 0]], np.float32) * .01
+    v = np.vstack([v, v + np.array([0, 0, .001], np.float32)])
+    f = np.arange(6, dtype=np.int32).reshape(2, 3)
+    t = np.zeros((2, 3), np.float32)
+    w = np.repeat(np.array([[.6, .4]], np.float32), 6, axis=0)
+    ids = np.array([3, 4, 5, 0, 1, 2])
+    a = ArchetypeSpec("body", "body", "Y", v[ids], ids[f],
+                      skeleton=SkeletonSpec(["head", "jaw"], [-1, 0], t, t, [0, 1]), default_skin_weights=w.copy(),
+                      joint_plan=JointPlan())
+    h = ArchetypeSpec("head", "face", "Y", v, f, skeleton=SkeletonSpec(["head", "jaw"], [-1, 0], t, t, [0, 1]),
+                      default_skin_weights=w.copy(), body_vertex_indices=ids, attachment_weights=np.ones(6),
+                      symmetry_vertex_map=np.array([1, 0, 2, 4, 3, 5]))
+    body = BodyDataset(a, [BodySample("test", a.vertices, t)])
+    face = FaceDataset(h, [FaceSample("test", v, t)])
+    holdout = BodySample("extra", a.vertices * 2, t)
+    monkeypatch.setattr(smal_face, "_supports", lambda _: [
+        ("bd_upper_lip", "head", 2, .04), ("bd_lower_lip", "jaw", 5, .04)])
+    smal_face.add_face_support(body, face, [holdout])
+    validate_pair(body, face)
+    assert a.skeleton.surface_joint_vertex_map == {2: 5, 3: 2}
+    np.testing.assert_array_equal(holdout.world_joints[2:], holdout.neutral_vertices[[5, 2]])
+    skin = h.default_skin_weights
+    assert np.all(skin[:3, 2] > 0) and np.all(skin[3:, 3] > 0)
+    assert not skin[:3, 3].any() and not skin[3:, 2].any()
+    np.testing.assert_allclose(skin[:, :2] + skin[:, 2:], w)
+    np.testing.assert_array_equal(a.default_skin_weights[ids], skin)
+    np.testing.assert_array_equal(h.identity_weights[:, :2], w)
+
+
 def test_standalone_studio(tmp_path):
     with TestClient(create_app(tmp_path)) as client:
         page = client.get("/")

@@ -173,3 +173,11 @@ def test_paired_handoff_and_mismatched_manifest(creature, tmp_path):
         with pytest.raises(ValueError, match="Unregistered"):
             check(body, face)
         face.samples[0].neutral_vertices[0, 1] -= .02
+
+    for check in (paired.validate_pair, validate_pair):
+        body.archetype.skeleton.surface_joint_vertex_map = {1: 0}
+        face.archetype.skeleton.surface_joint_vertex_map = {1: 1}
+        with pytest.raises(ValueError, match="surface anchor"):
+            check(body, face)
+        face.archetype.skeleton.surface_joint_vertex_map = {1: 0}
+        check(body, face)

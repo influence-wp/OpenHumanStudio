@@ -186,6 +186,30 @@ def test_mhr_bicep_transition_with_pinned_arm_lengths(peak):
         assert abs(near - middle) < 0.008
 
 
+def test_face_surface_joint_follows_edited_vertex_without_adding_a_pca_feature():
+    ds = generate_synthetic_face_dataset(num_identities=4, seed=19)
+    arch = ds.archetype
+    sk = arch.skeleton
+    j = sk.num_joints - 1
+    v = int(arch.vertices[:, 2].argmax())
+    sk.core_joint_indices.remove(j)
+    sk.surface_joint_vertex_map[j] = v
+    for sample in ds.samples:
+        sample.expressions.clear()
+        sample.world_joints[j] = sample.neutral_vertices[v]
+    cfg = FaceTrainConfig(max_patch_modes=2, train_face_skin_pca=False, device="cpu")
+    pkg, _ = FaceTrainer(cfg).train(ds)
+    model = pkg.patch_model
+    assert all(j not in patch.packed_indices for patch in model.patches)
+    assert pkg.base_rig.skeleton.surface_joint_vertex_map == {j: v}
+    np.testing.assert_array_equal(pkg.base_rig.skin_weights.detach().cpu().numpy(), arch.default_skin_weights)
+    state = model.create_state()
+    state.translations[model.patch_names.index("nose")][1] += .006
+    joints, vertices = model.evaluate_state(state)
+    assert np.linalg.norm(vertices[v] - model.base_packed[model.num_joints + v].cpu().numpy()) > 1e-5
+    np.testing.assert_allclose(joints[j], vertices[v], atol=1e-7)
+
+
 def test_face_region_transform_and_undo():
     ds = generate_synthetic_face_dataset(num_identities=8, seed=19)
     pkg, _ = FaceTrainer(FaceTrainConfig(max_patch_modes=4, device="cpu")).train(ds)

@@ -16,6 +16,14 @@ metacha-creature-calibration paired outputs/custom --dataset registered
 - 双方身份 ID 和顺序完全一致，头部用 `body_vertex_indices` 指向身体顶点。按映射取出的三角形须相同，每个身份的头部仅允许相对身体有常量平移。所有 `attachment_weights` 在 [0, 1] 内，切口权重为零。分区、关节和标记应来自目标结构。
 - 重新检查现有副本时，明确传入 `cal paired outputs/custom --dataset outputs/custom/dataset`。其他已有数据目录不自动覆盖。修订原型后要重新核对全部样本与头部映射。
 
+## 局部补骨
+
+SMAL v1.0 保留原始 33 个关节，包括 `head` 和 `jaw`。在头部裁片上补 8 对左右贴表骨（眉、上下眼睑、眼表、耳、颊、吻垫、嘴角）以及鼻尖、上下唇和颏部 4 根中线骨。下唇和颏部跟随 `jaw`，其余跟随 `head`。眼表是连续网格上的锚点，不能当成独立转动的眼球。
+
+- 新增骨使用 `bd_` 前缀。沿网格边计算距离，在原父骨的影响范围内分配真实蒙皮权重。身体和裁片使用相同的局部权重。身份形变使用独立的 `identity_weights`，贴表骨不参与结构模式估计。
+- 身体和头部各自记录 `surface_joint_vertex_map`。同名贴表骨的父骨名和锚点必须匹配，头部顶点通过 `body_vertex_indices` 映射。训练及留出样本的关节位置取对应样本的锚点坐标。
+- 对照三层骨架及侧面口鼻视图，检查眼睑、唇部、口角和耳部。复核权重的局部性、左右匹配、归一化及编辑后的锚点漂移。此步骤不生成表情曲线或动态修型。
+
 ## 审查和交付
 
 分别检查 `calibration/body/report.html` 和 `calibration/face/report.html`。使用主流程规定的证据和结论分别执行 `cal review`。两份结论都有效才可以一起训练。记录运动风险和需要下游复测的部位。

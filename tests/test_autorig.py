@@ -34,7 +34,7 @@ def test_bind_pose_and_shape(tmp_path):
     samples = [BodySample(str(i), arch.vertices*k, joints*k) for i, k in enumerate(scales)]
     ds = BodyDataset(arch, samples)
     report = prepare(ds, tmp_path / "review")
-    assert report["geometry"]["rig"]["status"] == "REVIEW"
+    assert "rig" not in report["geometry"]
     review(tmp_path / "review", "PASS", "Synthetic chain test fixture")
     model, metrics = BodyTrainer(BodyTrainConfig(device="cpu", train_skin_pca=False,
                                                 min_global_modes=1, max_global_modes=3)).train(

@@ -6,7 +6,7 @@
 
 ## MetaCha 标定与训练
 
-[`/metacha-creature-calibration`](skills/metacha-creature-calibration/SKILL.md) 位于同一个 Git 仓库，拥有独立的 Python 包、命令行、标定编辑器和测试。可以单独复制整个 [Skill 目录](skills/metacha-creature-calibration) 并安装。它负责静态网格初始绑定、蒙皮检查、区域与骨骼标定、身脸配准审查。MetaCha 负责训练、测量和捏形。
+[`/metacha-creature-calibration`](skills/metacha-creature-calibration/SKILL.md) 位于同一个 Git 仓库，拥有独立的 Python 包、命令行、标定编辑器和测试。可以单独复制整个 [Skill 目录](skills/metacha-creature-calibration) 并安装。它负责区域与骨骼标定、蒙皮检查及身脸配准审查。已有绑定直接使用，局部缺骨时只补对应部位，例如 SMAL 头部的 20 根带权重贴表骨。裸网格初始绑定是可选步骤。MetaCha 负责训练、测量和捏形。
 
 从源码运行时，准备步骤优先使用仓库内的 Skill。已安装的训练器也可以只接收 [文件包](skills/metacha-creature-calibration/references/handoff.md)，训练和捏形都无需安装 Skill。以下命令在项目根目录执行。
 
@@ -26,7 +26,9 @@ python -m scripts.train_metacha train --profile smal
 python -m openhuman.studio_app.server
 ```
 
-打开 [MetaCha](http://127.0.0.1:8080/) 可切换已训练的模型，默认选择人体。存在 Skill 时可在同一端口打开 [标定编辑器](http://127.0.0.1:8080/calibration)。独立运行标定页时执行 `metacha-creature-calibration studio --workspace .`。
+训练后分别执行 `python -m scripts.validate_metacha outputs/metacha/anny` 和 `python -m scripts.validate_metacha outputs/metacha/smal`。`qa/identities.json` 记录各身份的逐坐标重建均方根误差（毫米），`qa/endpoints.json` 记录单项边界、镜像与单侧编辑的几何质量、贴表漂移和面部区域外位移。多参数组合需另行验证。
+
+打开 [MetaCha](http://127.0.0.1:8080/) 可切换已训练的模型，默认选择人体。四足模型进入“捏脸”后打开“骨架”，可查看头部和下颌核心骨，以及跟随捏形的粉色贴表骨点。存在 Skill 时可在同一端口打开 [标定编辑器](http://127.0.0.1:8080/calibration)。独立运行标定页时执行 `metacha-creature-calibration studio --workspace .`。
 
 ## 目录结构
 

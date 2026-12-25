@@ -38,6 +38,9 @@ def prepare_smal(dataset, evaluation, info):
     offset[boundary] = .0015 * normal[boundary]
     offset[mirror[boundary]] = offset[boundary] * [-1, 1, 1]
     a.landmarks.update(jaw_pivot=1850, palate=1859, chin=11, corner_l=763, corner_r=int(mirror[763]))
+    # Outer lip surfaces, distinct from the palate and the inner oral commissure.
+    a.landmarks.update(lip_corner_l=1867, lip_corner_r=int(mirror[1867]), upper_lip=1861, lower_lip=29,
+                       muzzle_l=1057, muzzle_r=int(mirror[1057]))
     touched = f[(w[f].max(1) > 0) | np.any(offset[f] != 0, axis=(1, 2))]
     vicinity = f[(np.linalg.norm(v - v[1850], axis=1)[f] < .29).any(1)]
 

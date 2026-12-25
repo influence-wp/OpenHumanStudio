@@ -118,7 +118,10 @@ class BodyTrainer:
             followers=arch.joint_plan.followers if arch.joint_plan else None,
         )
         pred_j = np.stack([joint_estimator.estimate_world_positions(verts_all[i]) for i in range(N)], axis=0)
-        je_rmse_mm = float(np.sqrt(np.mean((pred_j - joints_all) ** 2)) * 1000.0)
+        # Surface joints copy their anchor after shape decoding. They are
+        # neither estimated joint positions nor predicted local offsets.
+        structural = [j for j in range(J) if j not in skel.surface_joint_vertex_map]
+        je_rmse_mm = float(np.sqrt(np.mean((pred_j[:, structural] - joints_all[:, structural]) ** 2)) * 1000.0)
 
         # ------------------------------------------------------------------
         # Stage 2A: MetaHuman Bottom-Up Per-Region Skeleton PCA (local_joint_<r>_*)
@@ -474,7 +477,9 @@ class BodyTrainer:
                 for k_i in range(C_loc.shape[1]):
                     raw_joint_names.append(f"local_joint_{rname}_{k_i}")
 
-        skel_pca_rmse_mm = float(np.sqrt(np.mean((t_hat_all[:, 1:] - t_all[:, 1:]) ** 2)) * 1000.0)
+        offsets = structural[1:]  # Non-root translations, including compiled followers.
+        residual = t_hat_all[:, offsets] - t_all[:, offsets]
+        skel_pca_rmse_mm = float(np.sqrt(np.mean(residual ** 2)) * 1000.0) if offsets else 0.0
 
         # ------------------------------------------------------------------
         # Stage 2B: Skeleton-Factorized Soft-Tissue Shape PCA (local_<r>_*, BlendshapeMatrix)

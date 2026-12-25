@@ -32,6 +32,15 @@ def validate_pair(body, face):
         raise ValueError("Head offsets must vanish at the cut")
     if not np.array_equal(ids[h.faces], a.faces[inside.all(1)]):
         raise ValueError("Face indices do not match the registered body topology")
+    # A cropped head renumbers both joints and vertices. Compare by name.
+    if h.skeleton is not None:
+        for j, v in h.skeleton.surface_joint_vertex_map.items():
+            name = h.skeleton.joint_names[j]
+            k = a.skeleton.joint_names.index(name)
+            hp, bp = h.skeleton.parent_indices[j], a.skeleton.parent_indices[k]
+            if (not 0 <= v < len(ids) or a.skeleton.surface_joint_vertex_map.get(k) != ids[v]
+                    or min(hp, bp) < 0 or h.skeleton.joint_names[hp] != a.skeleton.joint_names[bp]):
+                raise ValueError(f"Inconsistent head surface anchor for {name}")
     if [s.sample_id for s in body.samples] != [s.sample_id for s in face.samples]:
         raise ValueError("Body and head identities differ")
     for b, f in zip(body.samples, face.samples):

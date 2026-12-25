@@ -38,9 +38,11 @@ scene.add(mesh,wire);mesh.visible=wire.visible=false;
 const skeleton = new T.LineSegments(new T.BufferGeometry(),new T.LineBasicMaterial({vertexColors:true,depthTest:false,transparent:true}));
 const contour = new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xffc873,depthTest:false,transparent:true}));
 const marks = new T.Points(new T.BufferGeometry(),new T.PointsMaterial({color:0xffce89,size:6,sizeAttenuation:false,transparent:true,depthTest:false}));
-skeleton.renderOrder=1;contour.renderOrder=marks.renderOrder=2;
-skeleton.visible=marks.visible=contour.visible=false;
-scene.add(skeleton,contour,marks);
+const supports = new T.Group();
+const dot = new T.Mesh(new T.SphereGeometry(1,12,8),new T.MeshBasicMaterial({color:0xf74c8c}));
+skeleton.renderOrder=1;contour.renderOrder=marks.renderOrder=supports.renderOrder=2;
+supports.visible=skeleton.visible=marks.visible=contour.visible=false;
+scene.add(skeleton,supports,contour,marks);
 let data, body, face, ids, pos, joints, colors, tab, selected, label, focus, worldSpan=2, direction='free', tip;
 const color = hex => new T.Color(hex);
 const boneColors=[color('#8ce6ff'),color('#ffc274'),color('#fa85b4')];
@@ -51,6 +53,10 @@ const setGeom = (obj,pts)=>{
   obj.geometry = new T.BufferGeometry().setFromPoints(pts);
 };
 function draw(){
+  if(supports.visible) {
+    const radius=4.5*worldSpan/(camera.zoom*Math.max(1,$('stage').clientHeight));
+    for(const marker of supports.children)marker.scale.setScalar(radius);
+  }
   renderer.render(scene,camera);
   $('tooltip').hidden=!tip;
   if(tip){
@@ -92,6 +98,7 @@ export function frame(which=focus,view=direction){
   $('head').classList.toggle('on',head);$('fit').classList.toggle('on',!head);
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
   resize();
+  if(skeleton.visible)paint();
 }
 function unpackRegion(r, map){
   const idx=unpack(r.ids);
@@ -105,7 +112,7 @@ export function install(topology){
   mesh.geometry.setIndex(new T.BufferAttribute(unpack(data.faces),1));
   wire.geometry=mesh.geometry;
   pos=null;tip=null;direction='free';
-  mesh.visible=wire.visible=skeleton.visible=marks.visible=contour.visible=false;
+  mesh.visible=wire.visible=supports.visible=skeleton.visible=marks.visible=contour.visible=false;
 }
 export function update(packet){
   pos=packet.vertices; joints=packet.joints;
@@ -168,19 +175,31 @@ function paint(){
   wire.visible=$('wire').classList.contains('on');
   skeleton.visible=$('bones').classList.contains('on');
   $('legend').hidden=!skeleton.visible;
+  supports.visible=skeleton.visible;
   if(skeleton.visible) {
-    const lines=[],rgb=[];
+    const lines=[],rgb=[],present=[0,0,0];
+    supports.clear();
     data.parents.forEach((parent,i)=>{
-      if(parent<0)return;
-      lines.push(vector().fromArray(joints,parent*3),vector().fromArray(joints,i*3));
-      const col=boneColors[data.core.includes(i)?0:data.dependent.includes(i)?1:2];
+      if(focus==='head' && !data.headJoints.includes(i))return;
+      const type=data.core.includes(i)?0:data.dependent.includes(i)?1:2;
+      present[type]++;
+      const end=vector().fromArray(joints,i*3);
+      // Depth-tested markers keep the opposite side and parent links off the face.
+      if(type===2){
+        const marker=dot.clone();
+        marker.position.copy(end);
+        supports.add(marker);
+        return;
+      }
+      if(parent<0 || (focus==='head' && !data.headJoints.includes(parent)))return;
+      lines.push(vector().fromArray(joints,parent*3),end);
+      const col=boneColors[type];
       rgb.push(...col.toArray(),...col.toArray());
     });
     setGeom(skeleton,lines);
     skeleton.geometry.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
     $('legend').replaceChildren();
-    const present=[data.core.length,data.dependent.length,data.parents.length-data.core.length-data.dependent.length];
-    ['核心骨','依赖骨','表面骨'].forEach((s,i)=>{
+    ['核心骨','依赖骨','贴表骨'].forEach((s,i)=>{
       if(!present[i])return;
       const b=document.createElement('b'); b.style.color='#'+boneColors[i].getHexString();
       b.textContent=s+' '+present[i];$('legend').append(b);

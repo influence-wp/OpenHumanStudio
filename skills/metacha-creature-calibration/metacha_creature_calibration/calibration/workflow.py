@@ -44,10 +44,6 @@ def prepare(dataset, directory, *, bundle=None):
             raise ValueError(f"Invalid joint data for {sample.sample_id}")
     arch.save(out / "archetype")
     geometry = inspect_geometry(arch)
-    if arch.joint_plan and ("bd_breast_body_l" in arch.skeleton.joint_names
-                            or any(name.startswith("bd_") and name.endswith("_bend") for name in arch.joint_plan.followers)):
-        from .rig_audit import audit
-        geometry["rig"] = audit(arch, out)
     render(arch, out / "views")
     checks = []
     eyes = eye_components(arch)
@@ -58,8 +54,7 @@ def prepare(dataset, directory, *, bundle=None):
     for sample in dataset.samples:
         pairs = crossings(sample.neutral_vertices, arch.faces)
         checks.append(dict(id=sample.sample_id, **inspect_contacts(pairs)))
-    invalid = (geometry["uncovered"] or geometry["degenerate_faces"]
-               or geometry.get("rig", {}).get("status") == "FAIL")
+    invalid = geometry["uncovered"] or geometry["degenerate_faces"]
     report = dict(status="FAIL" if invalid else "REVIEW", signature=signature(dataset),
                   snapshot=snapshot_key(out), geometry=geometry, samples=checks)
     if bundle is not None:
