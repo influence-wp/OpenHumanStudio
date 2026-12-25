@@ -16,6 +16,77 @@ from metacha_creature_calibration.datasets.base import BodyDataset, BodySample, 
 from metacha_creature_calibration.studio_app.calibration import create_app
 
 
+def test_head_chain_preserves_weighted_descendants_only():
+    from metacha_creature_calibration.calibration.anny_head import face_chain
+
+    names = ["root", "head", "eye.L", "eye.R", "jaw", "hinge", "tongue01", "tongue02", "arm"]
+    parents = [-1, 0, 1, 1, 1, 4, 5, 6, 0]
+    weights = np.zeros((2, len(names)))
+    weights[0, [6, 7]] = [.3, .7]
+    weights[1, 8] = 1.
+    order, labels, chain = face_chain(names, parents, weights)
+    assert order == [1, 2, 3, 4, 6, 7]
+    assert labels == ["head", "eye.L", "eye.R", "jaw", "bd_tongue01", "bd_tongue02"]
+    assert chain == [-1, 0, 0, 0, 3, 4]
+    for index, bad in ((4, 0), (5, 5), (5, 6)):
+        malformed = parents.copy()
+        malformed[index] = bad
+        with pytest.raises(ValueError, match="Invalid head hierarchy"):
+            face_chain(names, malformed, weights)
+
+
+def test_mirrored_crossing_with_both_endpoints_on_edges():
+    from metacha_creature_calibration.calibration.geometry import crossings
+
+    a = np.array([[-1., 0., -1.], [1., 0., 1.], [1., 2., 1.]])
+    b = a * [-1., 1., 1.]
+    faces = np.arange(6).reshape(2, 3)
+    # The two plane sections coincide along y in [0, 1]. A single point is contact.
+    assert len(crossings(np.vstack((a, b)), faces)) == 1
+    assert not crossings(np.vstack((a, b + [0., 1., 0.])), faces)
+    assert not crossings(np.vstack((a, a)), faces)
+
+
+def test_anny_anatomical_limits_and_joint_ownership(monkeypatch):
+    from types import SimpleNamespace
+    from metacha_creature_calibration.calibration import profiles
+
+    names = "root head neck01 neck02 neck03 spine01 spine02 spine03 spine04 spine05".split()
+    paired = ("eye pelvis clavicle shoulder01 upperarm01 upperarm02 lowerarm01 lowerarm02 wrist "
+              "finger1-1 upperleg01 upperleg02 lowerleg01 lowerleg02 foot toe1-1").split()
+    names.extend(f"{name}.{side}" for side in "LR" for name in paired)
+    points = np.random.default_rng(11).uniform(-.5, .5, (len(names), 3))
+    monkeypatch.setattr(profiles, "rest_positions", lambda sk: points)
+    fields, plan = profiles._anny(SimpleNamespace(joint_names=names), points, np.eye(len(names)))
+    np.testing.assert_allclose(sum(fields.values()), 1., atol=1e-7)
+    limits = profiles.anny_body_pca(SimpleNamespace(regions=profiles._regions(fields)))
+    assert limits["global_modes"] == 15
+    assert len(limits["shape_limits"]) == 27 and sum(limits["shape_limits"].values()) == 379
+    assert len(plan.limits) == 16 and sum(plan.limits.values()) == 50
+    for side in "LR":
+        for joint, region in (("lowerarm01", "upperarm"), ("wrist", "forearm"),
+                              ("lowerleg01", "thigh"), ("foot", "calf")):
+            owner = plan.owners[f"{joint}.{side}"]
+            assert owner == f"{region}_{side.lower()}" and plan.limits[owner] == 1
+        for region in ("elbow", "wrist", "knee"):
+            name = f"{region}_{side.lower()}"
+            assert limits["shape_limits"][name] == 15 and name not in plan.limits
+
+
+def test_measurement_views_use_solver_interpolation_and_axis():
+    from types import SimpleNamespace
+    from metacha_creature_calibration.calibration.views import measurement_paths
+    from metacha_creature_calibration.core.specs import MeasurementContourSpec
+
+    v = np.array([[0., 0., 0.], [4., 1., 0.], [2., 2., 0.]])
+    ring = MeasurementContourSpec("ring", "circumference", edge_samples=[(0, 1, .75), (1, 2, .5), (2, 0, .25)])
+    height = MeasurementContourSpec("height", "axis", vertex_indices=[0, 2], axis=1)
+    arch = SimpleNamespace(vertices=v, measurements=[ring, height])
+    (_, loop), (_, line) = measurement_paths(arch, lambda x: x)
+    np.testing.assert_allclose(loop, [[1., .25], [3., 1.5], [.5, .5], [1., .25]])
+    np.testing.assert_allclose(line, [[2., 0.], [2., 2.]])
+
+
 def test_mesh_to_review(tmp_path, monkeypatch):
     def cli(*args):
         monkeypatch.setattr(sys, "argv", ["metacha-creature-calibration", *map(str, args)])
@@ -90,6 +161,41 @@ def test_local_support_preserves_parent_influence_and_correspondence(monkeypatch
     np.testing.assert_allclose(skin[:, :2] + skin[:, 2:], w)
     np.testing.assert_array_equal(a.default_skin_weights[ids], skin)
     np.testing.assert_array_equal(h.identity_weights[:, :2], w)
+
+
+def test_face_markers_mirror_review_and_undo():
+    from metacha_creature_calibration.core.specs import PatchSpec
+    from metacha_creature_calibration.calibration.editor import CalibrationEditor
+    from metacha_creature_calibration.calibration.face_landmarks import check_markers, mark_head
+
+    v = np.array([[x, y, 0] for y in (0., 1.) for x in (-1., 0., 1.)], np.float32)
+    f = np.array([[0, 1, 3], [3, 1, 4], [1, 2, 4], [4, 2, 5]], np.int32)
+    patch = PatchSpec("snout", np.arange(6), np.ones(6))
+    a = ArchetypeSpec("custom", "face", "Y", v, f, regions=[patch], attachment_weights=np.ones(6),
+                      symmetry_vertex_map=np.array([2, 1, 0, 5, 4, 3]))
+    mark_head(a)
+    assert not a.landmarks  # no template transfer onto an unrelated topology
+    left, right = "detail.snout.a", "detail.snout.b"
+    a.landmarks.update({left: 2, right: 0, "handle.snout": 1, "palate": 1})
+    assert check_markers(a)["detail"] == {left: 2, right: 0}
+    editor = CalibrationEditor(a)
+    q, _ = editor.visible("front")
+    editor.execute(dict(op="landmark", name=left, points=[q[5, :2]-[2, -2]]))
+    assert editor.arch.landmarks[left] == 5 and editor.arch.landmarks[right] == 3
+    assert editor.arch.landmarks["palate"] == 1 and a.landmarks[left] == 2
+    editor.execute(dict(op="undo"))
+    assert editor.arch.landmarks == a.landmarks
+    editor.execute(dict(op="rename", region="snout", name="crest"))
+    assert check_markers(editor.arch)["handle"] == {"handle.crest": 1}
+    a.landmarks["detail.snout.extra"] = 2
+    with pytest.raises(ValueError, match="Duplicate"):
+        check_markers(a)
+    del a.landmarks["detail.snout.extra"], a.landmarks[right]
+    with pytest.raises(ValueError, match="mirrored"):
+        check_markers(a)
+    a.attachment_weights[2] = 0
+    with pytest.raises(ValueError, match="outside"):
+        check_markers(a)
 
 
 def test_standalone_studio(tmp_path):

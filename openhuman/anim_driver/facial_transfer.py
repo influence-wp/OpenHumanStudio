@@ -90,7 +90,7 @@ def _smal_targets(arch, base):
     return targets
 
 
-def _blink_anny(v, arch, lid, amount):
+def _blink_anny(v, arch, lid, amount, head=0):
     """Narrow the measured palpebral aperture monotonically. Preserve both eye surfaces."""
     medial, lateral, top, bottom = v[lid]
     width = np.linalg.norm(lateral - medial)
@@ -105,7 +105,7 @@ def _blink_anny(v, arch, lid, amount):
     mask = t*t*(3 - 2*t)
     mask *= np.clip((np.minimum(dx, axis*(lateral[0]-v[:, 0]))+.235*width)/(.315*width), 0, 1)
     mask *= np.exp(-(np.maximum(np.abs(y-mid) - half, 0)/(.435*width))**2)
-    mask[arch.default_skin_weights[:, 0] < .5] = 0
+    mask[arch.default_skin_weights[:, head] < .5] = 0
     dy = amount*mask*(-.48*half - np.clip(y-mid, -half, half))
     v[:, 2] += .4*dy*(2*mid-2*y-dy)/(1.22*width)
     v[:, 1] += dy

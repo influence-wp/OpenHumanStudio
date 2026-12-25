@@ -457,7 +457,7 @@ class AnnyFaceAdapter:
             "right_eye": int(np.argmin(np.linalg.norm(base_v - eye_r_j, axis=1))),
         }
 
-        # Build anatomical Upper & Lower Teeth meshes (bound to head & jaw) so oral cavity & Teeth sculpting are complete!
+        # Split the authored oral asset for the legacy head and jaw interface.
         teeth_built = build_anatomical_teeth_for_head(base_v, base_j, joint_names)
         accessories = {
             "teeth_upper": (teeth_built["teeth_upper"][0], teeth_built["teeth_upper"][1]),

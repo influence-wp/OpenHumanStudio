@@ -133,6 +133,36 @@ def compose_affine(
     return T
 
 
+def _joint_order(parent_indices):
+    J = len(parent_indices)
+    # Topological ordering so child always evaluates after parent
+    order: List[int] = []
+    visited = [False] * J
+
+    def visit(idx: int) -> None:
+        if visited[idx]:
+            return
+        p = parent_indices[idx]
+        if p >= 0 and not visited[p]:
+            visit(p)
+        visited[idx] = True
+        order.append(idx)
+
+    for j in range(J):
+        visit(j)
+    return order
+
+
+def joint_shifts(basis, rest_rotations, parents):
+    """World-space FK response for translation-only columns."""
+    shifts = basis.reshape(len(parents), 3, -1).copy()
+    for j in _joint_order(parents):
+        parent = parents[j]
+        if parent >= 0:
+            shifts[j] = rest_rotations[parent] @ shifts[j] + shifts[parent]
+    return shifts
+
+
 def forward_kinematics(
     local_translations: torch.Tensor,
     local_rotations_xyz: torch.Tensor,
@@ -154,21 +184,7 @@ def forward_kinematics(
         R = torch.matmul(R, euler_xyz_to_matrix(pose_rotations_xyz))
     local_mats = compose_affine(local_translations, R, local_scales)
 
-    # Topological ordering so child always evaluates after parent
-    order: List[int] = []
-    visited = [False] * J
-
-    def visit(idx: int) -> None:
-        if visited[idx]:
-            return
-        p = parent_indices[idx]
-        if p >= 0 and not visited[p]:
-            visit(p)
-        visited[idx] = True
-        order.append(idx)
-
-    for j in range(J):
-        visit(j)
+    order = _joint_order(parent_indices)
 
     world_list: List[Optional[torch.Tensor]] = [None] * J
     for j in order:

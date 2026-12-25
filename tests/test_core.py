@@ -263,7 +263,7 @@ def test_body_v3_hierarchical_pca_and_teeth_subsystem(tmp_path):
     ev1 = model.evaluate_fast_interactive(st, evaluate_pose=False)
     assert np.allclose(ev1["vertices"], ev2["vertices"], atol=1e-5)
 
-    # Teeth procedural generator + MetaHuman TeethProperties deformation check
+    # Registered dental asset and neutral deformations through the legacy two-part interface
     face_arch = build_synthetic_face_archetype()
     fj = forward_kinematics(
         torch.tensor(face_arch.skeleton.rest_local_translations),

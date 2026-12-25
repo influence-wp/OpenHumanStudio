@@ -28,6 +28,7 @@ from ..core.skinning import (
 )
 from ..core.sparse_pca import SparseMatrixPCA
 from ..datasets.base import BodyDataset
+from .mode_selection import energy_rank, joint_peaks, visible_axes
 
 
 @dataclass
@@ -46,12 +47,16 @@ class BodyTrainConfig:
     rbf_lr: float = 0.003
     rbf_l2_reg: float = 1e-4
     device: str = "cuda" if torch.cuda.is_available() else "cpu"
+    regional_mode_limits: Optional[Dict[str, int]] = None
+    regional_variance_ratio: Optional[float] = None
+    min_relative_sigma: float = 0.
 
 
 @dataclass
 class BodyTrainMetrics:
     num_identities: int
     num_global_modes: int
+    global_retained: float
     num_semantic_controls: int
     regional_mode_counts: Dict[str, int]
     regional_joint_mode_counts: Dict[str, int]
@@ -281,6 +286,16 @@ class BodyTrainer:
             rig_mean = mean_lt
             mean_lt = t_all.mean(axis=0)
 
+        self.retention = {"joint": {}, "shape": {}}
+        joint_spectra = {}
+        threshold = self.cfg.min_relative_sigma * np.ptp(arch.vertices, axis=0).max()
+        if self.cfg.regional_mode_limits and threshold > 0:
+            # Core support excludes long, low-weight tails of overlapping regions.
+            threshold = {
+                r.name: self.cfg.min_relative_sigma * np.ptp(arch.vertices[w >= .5*w.max()], axis=0).max()
+                for r, w in zip(regions, norm_masks)
+            }
+
         def _fit_joint_pca_basis(region_name: str, dt_mat: np.ndarray, mean_dirs: np.ndarray) -> np.ndarray:
             limit = self.cfg.max_regional_joint_modes
             if plan and region_name in plan.limits:
@@ -289,6 +304,10 @@ class BodyTrainer:
                     # Keep only observed dimensions, never amplify numerical noise.
                     _, singular, vt = np.linalg.svd(dt_mat, full_matrices=False)
                     rank = int(np.sum(singular > 1e-6 * np.sqrt(len(dt_mat))))
+                    spectrum = singular.astype(float)**2
+                    if self.cfg.regional_variance_ratio:
+                        limit = min(limit, energy_rank(spectrum, self.cfg.regional_variance_ratio))
+                    joint_spectra[region_name] = spectrum / len(dt_mat)
                     return vt[:min(limit, rank)].T.copy()
             norms = np.linalg.norm(mean_dirs, axis=1, keepdims=True)
             unit_dirs = np.where(norms > 1e-6, mean_dirs / np.maximum(norms, 1e-6), 0.0)
@@ -388,8 +407,8 @@ class BodyTrainer:
                     regional_joint_stds[pname] = np.ones(K_jr, dtype=np.float32)
                     c_joint_by_region[rname] = C_l
                     c_joint_by_region[pname] = C_r
-                    t_hat_all[:, j_list, :] += (C_l @ B_l_w.T).reshape(N, len(j_list), 3)
-                    t_hat_all[:, p_list, :] += (C_r @ B_r_w.T).reshape(N, len(p_list), 3)
+                    if rname in joint_spectra:
+                        joint_spectra[pname] = joint_spectra[rname]
                 else:
                     regional_joint_bases[rname] = np.zeros((J * 3, 0), dtype=np.float32)
                     regional_joint_bases[pname] = np.zeros((J * 3, 0), dtype=np.float32)
@@ -439,7 +458,6 @@ class BodyTrainer:
             regional_joint_bases[rname] = full_jb.reshape(J * 3, B_loc.shape[1])
             regional_joint_stds[rname] = np.ones(B_loc.shape[1], dtype=np.float32)
             c_joint_by_region[rname] = C_loc
-            t_hat_all[:, j_list, :] += (C_loc @ B_loc_w.T).reshape(N, len(j_list), 3)
             fitted_j_regions.add(rname)
 
         if carriers or followers:
@@ -466,13 +484,28 @@ class BodyTrainer:
                         if end != skel.parent_indices[j]:
                             src = carriers.get(end, end)
                             offsets[j] += joint_estimator.joint_joint_matrix[end, j] * offsets[src]
-                t_hat_all += (c_joint_by_region[region_name] @ basis.T).reshape(N, J, 3)
+
+        morph_sw = arch.identity_weights if arch.identity_weights is not None else base_sw
+        if threshold:
+            peaks = {}
+            for name, coeffs in c_joint_by_region.items():
+                basis = regional_joint_bases[name]
+                peaks[name] = joint_peaks(basis, R_rest_w, skel.parent_indices, morph_sw)
+                # A prescribed length axis measures energy in its one-dimensional subspace.
+                if name not in joint_spectra:
+                    joint_spectra[name] = np.sum(basis.astype(float)**2, axis=0)
+            selected = visible_axes(regions, joint_spectra, peaks, threshold, self.retention["joint"])
+            for name, ids in selected.items():
+                regional_joint_bases[name] = regional_joint_bases[name][:, ids]
+                regional_joint_stds[name] = regional_joint_stds[name][ids]
+                c_joint_by_region[name] = c_joint_by_region[name][:, ids]
 
         # Assemble c_joint_blocks & raw_joint_names strictly in archetype region order
         for region in regions:
             rname = region.name
             if rname in c_joint_by_region:
                 C_loc = c_joint_by_region[rname]
+                t_hat_all += (C_loc @ regional_joint_bases[rname].T).reshape(N, J, 3)
                 c_joint_blocks.append(C_loc)
                 for k_i in range(C_loc.shape[1]):
                     raw_joint_names.append(f"local_joint_{rname}_{k_i}")
@@ -487,7 +520,6 @@ class BodyTrainer:
         rest_r_t = torch.tensor(skel.rest_local_rotations_xyz, dtype=torch.float32, device=self.device)
         mean_lt_t = torch.tensor(mean_lt, dtype=torch.float32, device=self.device)
         _, inv_bind_mean = compute_bind_matrices(mean_lt_t, rest_r_t, skel.parent_indices)
-        morph_sw = arch.identity_weights if arch.identity_weights is not None else base_sw
         sw_t = torch.tensor(morph_sw, dtype=torch.float32, device=self.device)
 
         with torch.no_grad():
@@ -499,6 +531,7 @@ class BodyTrainer:
         mean_v_soft = v_soft_all.mean(axis=0).astype(np.float32)
         delta_soft = (v_soft_all - mean_v_soft[None, :, :]).astype(np.float32)  # (N, V, 3)
 
+        spectra = {}
         regional_bases: Dict[str, np.ndarray] = {}
         regional_stds: Dict[str, np.ndarray] = {}
         c_shape_by_region: Dict[str, np.ndarray] = {}
@@ -517,9 +550,11 @@ class BodyTrainer:
                 regional_bases[rname] = np.zeros((V * 3, 0), dtype=np.float32)
                 regional_stds[rname] = np.zeros((0,), dtype=np.float32)
                 continue
-            keep = self.cfg.variance_ratio if arch.scale_measurement else 0.995
-            kr = int(np.searchsorted(np.cumsum(er) / float(er.sum()), keep) + 1)
-            kr = max(1, min(kr, self.cfg.max_regional_modes, int((er > er[0] * 1e-12).sum())))
+            spectra[rname] = er / N
+            keep = self.cfg.regional_variance_ratio or (self.cfg.variance_ratio if arch.scale_measurement else 0.995)
+            kr = energy_rank(er, keep)
+            capacity = (self.cfg.regional_mode_limits or {}).get(rname, self.cfg.max_regional_modes)
+            kr = max(1, min(kr, capacity, int((er > er[0] * 1e-12).sum())))
             ur, sr = u[:, ::-1][:, :kr], np.sqrt(er[:kr])
             rc = (ur * sr).astype(np.float32)
             rb = np.zeros((V, 3, kr), dtype=np.float32)
@@ -569,6 +604,14 @@ class BodyTrainer:
                 c_shape_by_region[rname] = (rc / std_s[None, :]).astype(np.float32)
                 regional_stds[rname] = np.ones(rc.shape[1], dtype=np.float32)
                 whitened_s_regions.add(rname)
+
+        if threshold:
+            peaks = {k: np.linalg.norm(regional_bases[k].reshape(V, 3, -1), axis=1).max(0)
+                     for k in c_shape_by_region}
+            for name, ids in visible_axes(regions, spectra, peaks, threshold, self.retention["shape"]).items():
+                regional_bases[name] = regional_bases[name][:, ids]
+                regional_stds[name] = regional_stds[name][ids]
+                c_shape_by_region[name] = c_shape_by_region[name][:, ids]
 
         for region in regions:
             rname = region.name
@@ -811,6 +854,7 @@ class BodyTrainer:
         metrics = BodyTrainMetrics(
             num_identities=N,
             num_global_modes=k_g,
+            global_retained=float(eg[:k_g].sum()/eg.sum()) if eg.sum() else 1.,
             num_semantic_controls=len(semantic_map.semantic_names) if semantic_map else 0,
             regional_mode_counts=reg_counts,
             regional_joint_mode_counts=reg_j_counts,

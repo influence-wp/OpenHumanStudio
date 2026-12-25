@@ -25,6 +25,9 @@ def main():
     pair.add_argument("--profile", default="anny", choices=("anny", "smal"))
     pair.add_argument("--smal-dir", type=Path, default=Path("data/SMAL"))
     pair.add_argument("--dataset", type=Path, help="Existing registered dataset with body/ and face/")
+    head = sub.add_parser("bind-head", help="Calibrate ANny face, tongue and registered hm08 oral skinning")
+    head.add_argument("source", type=Path, help="Registered hm08 mouth NPZ")
+    head.add_argument("directory", type=Path)
     rig = sub.add_parser("autorig", help="Bind a bare mesh and audit core-only skinning")
     rig.add_argument("source", type=Path)
     rig.add_argument("directory", type=Path)
@@ -64,6 +67,10 @@ def main():
         from ..studio_app.calibration import create_app
         app = create_app(args.workspace.resolve(), template=args.reference)
         uvicorn.run(app, host="127.0.0.1", port=8080)
+        return
+    if act == "bind-head":
+        from .anny_head import bind_head
+        bind_head(args.source, args.directory)
         return
     if act == "paired":
         from .paired import prepare_pair

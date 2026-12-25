@@ -16,4 +16,6 @@
 - 使用原型对应的 448×448 单栏视图像素，原点在左上。polygon 在最后一点自动闭合。brush、erase 和局部 smooth 使用 points 与 radius。smooth 省略 points 会作用于整个分区。多次编辑按顺序累积，先大范围再局部过渡。笔刷修改 Shape 分区，原有蒙皮保持不变。
 - rename 需要 region 和新 name，delete 需要 region。mirror 需要源 region 和目标 target，优先使用对称顶点映射，仅双侧角色可以回退至 X 镜像近邻。镜像前确认身体中线和朝向。
 - landmark 需要 name、view 和单点 points。joint 需要 joint 骨名和 role（core、dependent、surface），结构骨按需附 owner 区名，贴表骨须附 anchor 顶点编号。参与轴向传递的骨骼需在原型配置里同步修改。
+- 在头部裁片上，选中已有标记后用 `landmark` 同名重定位。例如 `handle.nose_tip` 表示整个鼻尖区，`detail.nose_tip.tip` 表示鼻尖上的单点。新建标记时按目标的实际区域命名，在非切口、附着权重大于零的位置选点。保留原有解剖标记和骨骼锚点。
+- 有精确镜像映射时，新点需补齐对侧或落在中线上。重定位已有点时同步其镜像，中线点须在含中线顶点的三角面上选择。另存前检查两侧区域匹配、同层顶点唯一，并在正面、侧面和斜视图复核遮挡。预置点只适用于已复核过的 ANny 和 SMAL 头部拓扑与区域配置。
 - undo 和 redo 各回退或前进一步。在线 validate 仅检查原型，不签发训练许可。在线 save 在 outputs/calibration/versions 新建候选，已有原型保持不变。将候选交给独立的 prepare 流程进行样本验收，不能沿用之前的 PASS。

@@ -33,6 +33,8 @@ def prepare(dataset, directory, *, bundle=None):
     out = Path(directory)
     out.mkdir(parents=True, exist_ok=True)
     arch = dataset.archetype
+    from .face_landmarks import check_markers
+    markers = check_markers(arch)
     validate_plan(arch)
     validate = (DatasetValidator.validate_face_dataset if arch.domain == "face"
                 else DatasetValidator.validate_body_dataset)
@@ -57,6 +59,8 @@ def prepare(dataset, directory, *, bundle=None):
     invalid = geometry["uncovered"] or geometry["degenerate_faces"]
     report = dict(status="FAIL" if invalid else "REVIEW", signature=signature(dataset),
                   snapshot=snapshot_key(out), geometry=geometry, samples=checks)
+    if markers:
+        report["markers"] = markers
     if bundle is not None:
         report["bundle"] = bundle
     write_json(out / "report.json", report)
@@ -67,13 +71,17 @@ def prepare(dataset, directory, *, bundle=None):
 def review(directory, decision, evidence):
     out = Path(directory)
     report = json.loads(read_json(out / "report.json"))
-    if report["snapshot"] != snapshot_key(out):
+    head = report.get("format") == "metacha.head-binding/1"
+    if head:
+        from .anny_head import snapshot
+    if report["snapshot"] != (snapshot(out) if head else snapshot_key(out)):
         raise ValueError("Edited snapshot requires new calibration")
     if report["status"] == "FAIL" or decision not in ("PASS", "REVIEW", "FAIL"):
         raise ValueError("Calibration has unresolved structural errors or invalid decision")
     if not evidence.strip():
         raise ValueError("Record visual and geometric findings")
-    export_html(out, dict(report, status=decision, evidence=evidence))
+    if not head:
+        export_html(out, dict(report, status=decision, evidence=evidence))
     write_json(out / "review.json", dict(status=decision, report=fingerprint(report), evidence=evidence))
 
 

@@ -157,9 +157,9 @@ def _build_metahuman_measurements(
 
     # ---- Stage 1: Pelvis / Waist / Hips / Inseam ----
     for m_name, cx, yr, max_rx, regions, alias in [
-        ("Waist", 0.0, 0.62, 0.21, ["abdomen_waist", "pelvis_glutes", "joint_abdomen_waist", "joint_pelvis_glutes"], "waist_circ"),
-        ("High Hip", 0.0, 0.56, 0.23, ["pelvis_glutes", "abdomen_waist", "joint_pelvis_glutes"], None),
-        ("Hip", 0.0, 0.51, 0.25, ["pelvis_glutes", "joint_pelvis_glutes", "thigh_l", "thigh_r"], "hip_circ"),
+        ("Waist", 0.0, 0.62, 0.21, ["abdomen_waist", "pelvis", "joint_abdomen_waist", "joint_pelvis"], "waist_circ"),
+        ("High Hip", 0.0, 0.56, 0.23, ["pelvis", "abdomen_waist", "joint_pelvis"], None),
+        ("Hip", 0.0, 0.51, 0.25, ["pelvis", "gluteus", "groin", "joint_pelvis", "thigh_l", "thigh_r"], "hip_circ"),
     ]:
         ring = _extract_contour_ring(base_v, cx, y_min + yr * h, band_y=0.015, max_rad_x=max_rx, valid_mask=torso_mask)
         if len(ring) >= 8:
@@ -182,7 +182,7 @@ def _build_metahuman_measurements(
             MeasurementContourSpec(
                 name="Inseam", kind="indexed_line", vertex_indices=inseam_pts,
                 solve_stage=1,
-                solve_regions=["pelvis_glutes", "joint_pelvis_glutes", "joint_thigh_l", "joint_thigh_r", "joint_calf_l", "joint_calf_r"],
+                solve_regions=["pelvis", "groin", "joint_pelvis", "joint_thigh_l", "joint_thigh_r", "joint_calf_l", "joint_calf_r"],
                 category="Legs",
             )
         )
@@ -191,13 +191,13 @@ def _build_metahuman_measurements(
     measurements.append(
         MeasurementContourSpec(
             name="Rise", kind="indexed_line", vertex_indices=[waist_f, crotch_v, waist_b],
-            solve_stage=1, solve_regions=["pelvis_glutes", "abdomen_waist", "joint_pelvis_glutes"], category="Torso",
+            solve_stage=1, solve_regions=["pelvis", "groin", "abdomen_waist", "joint_pelvis"], category="Torso",
         )
     )
 
     # ---- Stage 2: Chest / Underbust / Shoulders / Torso Length ----
     for m_name, yr, max_rx, regions, alias in [
-        ("Chest", 0.74, 0.24, ["chest", "back", "shoulders", "joint_shoulders", "joint_chest"], "Bust"),
+        ("Chest", 0.74, 0.24, ["chest", "back", "shoulders", "joint_shoulders", "joint_abdomen_waist"], "Bust"),
         ("Underbust", 0.69, 0.22, ["chest", "back", "abdomen_waist"], None),
     ]:
         ring = _extract_contour_ring(base_v, 0.0, y_min + yr * h, band_y=0.015, max_rad_x=max_rx, valid_mask=torso_mask)
@@ -225,7 +225,7 @@ def _build_metahuman_measurements(
         measurements.append(
             MeasurementContourSpec(
                 name="Shoulder Height", kind="axis", vertex_indices=[v_floor, v_sh_l], axis=1,
-                solve_stage=2, solve_regions=["shoulders", "joint_shoulders", "joint_chest", "joint_abdomen_waist"],
+                solve_stage=2, solve_regions=["shoulders", "joint_shoulders", "joint_abdomen_waist"],
                 category="Torso",
             )
         )
@@ -234,7 +234,7 @@ def _build_metahuman_measurements(
         measurements.append(
             MeasurementContourSpec(
                 name="Neck to Waist", kind="indexed_line", vertex_indices=[v_nb, waist_f],
-                solve_stage=2, solve_regions=["chest", "back", "abdomen_waist", "joint_chest", "joint_abdomen_waist"],
+                solve_stage=2, solve_regions=["chest", "back", "abdomen_waist", "joint_abdomen_waist"],
                 category="Torso",
             )
         )
@@ -283,14 +283,14 @@ def _build_metahuman_measurements(
             measurements.append(
                 MeasurementContourSpec(
                     name="Wrist", kind="circumference", vertex_indices=wr_ring,
-                    solve_stage=3, solve_regions=["forearm_l", "forearm_r", "hand_l", "hand_r"], category="Arms",
+                    solve_stage=3, solve_regions=["wrist_l", "wrist_r", "forearm_l", "forearm_r", "hand_l", "hand_r"], category="Arms",
                 )
             )
 
     # ---- Stage 4: Legs (Thigh / Knee / Calf) ----
     for m_name, yr, max_rx, regions, alias in [
         ("Thigh", 0.42, 0.12, ["thigh_l", "thigh_r"], "thigh_l_circ"),
-        ("Knee", 0.29, 0.095, ["thigh_l", "thigh_r", "calf_l", "calf_r"], None),
+        ("Knee", 0.29, 0.095, ["knee_l", "knee_r", "thigh_l", "thigh_r", "calf_l", "calf_r"], None),
         ("Calf", 0.20, 0.085, ["calf_l", "calf_r"], "calf_l_circ"),
     ]:
         ring = _extract_contour_ring(base_v, 0.10, y_min + yr * h, band_y=0.015, max_rad_x=max_rx, valid_mask=leg_l_mask)

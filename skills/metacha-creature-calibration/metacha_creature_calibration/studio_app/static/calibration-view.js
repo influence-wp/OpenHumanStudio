@@ -18,6 +18,15 @@ function decode(data, type) {
   return new type(bytes.buffer);
 }
 
+// A dark rim keeps a landmark legible on the region colours.
+const disk=document.createElement('canvas');
+disk.width=disk.height=32;
+const ink=disk.getContext('2d');
+ink.arc(16,16,16,0,2*Math.PI);
+ink.fillStyle='#fff';ink.fill();
+ink.lineWidth=7;ink.stroke();
+const markerMap=new T.CanvasTexture(disk);
+
 function disposeGroup(group) {
   for (const o of [...group.children]) {
     o.geometry.dispose();
@@ -143,10 +152,17 @@ export class View {
     attr.needsUpdate=true;
     this.mesh.material.wireframe=mode==='wire';
     disposeGroup(this.bones);
-    const points=(values,c,size)=>{
+    // Offset sloping faces by the dot radius in pixels to prevent half-clipped markers.
+    const material=this.mesh.material;
+    material.polygonOffset=visible.has('mark') && !!this.markerLayer;
+    material.polygonOffsetFactor=6*this.renderer.getPixelRatio();
+    material.polygonOffsetUnits=1;
+    const points=(values,c,size,mark=false)=>{
+      if(!values.length)return;
       const buf=new T.BufferGeometry();
       buf.setAttribute('position',new T.Float32BufferAttribute(values,3));
-      const dots=new T.Points(buf,new T.PointsMaterial({color:c,size,depthTest:false,sizeAttenuation:false}));
+      const dots=new T.Points(buf,new T.PointsMaterial({color:c,size,sizeAttenuation:false,
+        depthTest:mark && !!this.markerLayer,depthWrite:false,map:mark?markerMap:null,alphaTest:.4}));
       dots.renderOrder=3;
       this.bones.add(dots);
     };
@@ -166,7 +182,12 @@ export class View {
     }
     if(visible.has('mark')) {
       const p=g.attributes.position.array;
-      points(Object.values(this.landmarks).flatMap(i=>Array.from(p.slice(i*3,i*3+3))),'#ffffff',8);
+      const layer=this.markerLayer, tags=Object.entries(this.landmarks).filter(([k])=>
+        layer?k.startsWith(layer+'.'):!k.startsWith('detail.')&&!k.startsWith('handle.'));
+      points(tags.flatMap(([,i])=>Array.from(p.slice(i*3,i*3+3))),
+        layer==='detail'?'#ffb556':layer?'#1ce6c4':'#ffffff',layer==='detail'?9:12,true);
+      const i=this.landmarks[this.marker];
+      if(i!=null)points(p.slice(i*3,i*3+3),'#ff3366',15,true);
     }
     this.draw();
   }

@@ -6,14 +6,16 @@ import numpy as np
 
 from ..datasets.base import BodyDataset, CustomFolderLoader
 from ..datasets.smal import load_smal
+from .face_landmarks import mark_head, check_markers
 from .identity import register_identities
 from .measurements import calibrate_measurements
-from .profiles import body_regions, calibrate_ranks, head_dataset
+from .profiles import anny_body_pca, body_regions, calibrate_ranks, head_dataset
 from .workflow import fingerprint, prepare, signature, write_json
 
 
 def validate_pair(body, face):
     a, h = body.archetype, face.archetype
+    check_markers(h)
     ids, fade = h.body_vertex_indices, h.attachment_weights
     if a.character_type != h.character_type or a.up_axis != h.up_axis:
         raise ValueError("Head and body must share a model type and orientation")
@@ -74,9 +76,13 @@ def save_pair(ds, evaluation, directory, info):
         from .smal import prepare_smal
         prepare_smal(ds, evaluation, info)
     body_regions(ds.archetype)
+    if ds.archetype.name == "metacha_anny":
+        info["body_pca"] = anny_body_pca(ds.archetype)
+        info["conform_roots"] = ["wrist.L", "wrist.R", "foot.L", "foot.R"]
     calibrate_measurements(ds, evaluation, info)
     calibrate_ranks(ds)
     face = head_dataset(ds)
+    mark_head(face.archetype)
     if smal:
         from .smal_face import add_face_support
         add_face_support(ds, face, evaluation)
@@ -110,6 +116,8 @@ def prepare_pair(root, profile, smal_dir, dataset=None):
         if directory.exists():
             raise FileExistsError(directory)
         body, face = load_pair(dataset)
+        if not any(k.startswith(('handle.', 'detail.')) for k in face.archetype.landmarks):
+            mark_head(face.archetype)
         CustomFolderLoader.save_body(body, directory / "body")
         CustomFolderLoader.save_face(face, directory / "face")
         reg = dataset / "registration.json"

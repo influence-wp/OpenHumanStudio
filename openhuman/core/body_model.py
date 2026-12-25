@@ -28,6 +28,7 @@ from typing import Dict, List, Optional, Tuple
 import json
 import numpy as np
 import scipy.linalg
+import scipy.sparse
 import torch
 import torch.nn as nn
 
@@ -40,6 +41,7 @@ from .skinning import (
     fix_joint_orients,
     forward_kinematics,
     inverse_lbs,
+    joint_shifts,
     lbs,
 )
 from .sparse_pca import SparseMatrixPCA
@@ -180,6 +182,7 @@ class BodyState:
     symmetric: bool = True
     fat_mode: str = "creator"  # "stable" (Humanoit: keeps Height/skeleton stable on Fat edit) | "creator" (UE default)
     sculpt_ext: BodySculptExtensions = field(default_factory=BodySculptExtensions)
+    joint_deltas: Optional[np.ndarray] = None  # Fixed bind offsets from identity conformance, before scale.
 
     def clone(self) -> "BodyState":
         return BodyState(
@@ -202,6 +205,7 @@ class BodyState:
             symmetric=bool(self.symmetric),
             fat_mode=str(self.fat_mode),
             sculpt_ext=self.sculpt_ext.clone(),
+            joint_deltas=None if self.joint_deltas is None else self.joint_deltas.copy(),
         )
 
 
@@ -542,7 +546,6 @@ class BodyModel(nn.Module):
         N_rj = self.num_raw_joint_controls
         N_raw = self.num_raw_controls
         N_gui = K_g + N_raw
-        ax = 1 if self.archetype.up_axis.upper() == "Y" else 2
 
         # 1) Full GUI -> Raw matrix: raw = [A_global, I_raw] @ [global; local_raw]
         M_g2r = np.zeros((N_raw, N_gui), dtype=np.float32)
@@ -596,35 +599,30 @@ class BodyModel(nn.Module):
         self.sym_to_gui_matrix = M_s2g
         self.gui_to_sym_matrix = M_g2s
 
-        # 3) M_idVert (3V, N_raw): BlendshapeMatrix cols for local_* + linearized FK+LBS cols for local_joint_*
-        M_idVert = np.zeros((3 * V, N_raw), dtype=np.float32)
-        if self._sm_np.shape[1] > 0:
-            M_idVert[:, N_rj:] = self._sm_np
-
-        if N_rj > 0:
-            with torch.no_grad():
-                dev = self.mean_vertices.device
-                # Batch ALL N_rj single-axis joint perturbations in 1 vectorized FK + LBS call (<15 ms!)
-                steps = np.zeros(N_rj, dtype=np.float32)
-                for rname in self.region_names:
-                    j_idxs = self.skeleton_pca_controls.get(rname, [])
-                    if j_idxs:
-                        steps[j_idxs] = np.maximum(self.regional_joint_stds[rname], 1e-3)
-                # Build (N_rj, J, 3) perturbed local translations
-                jm_cols = self._jm_np.T.reshape(N_rj, J, 3) * steps[:, None, None]
-                lt_batch = self.mean_local_translations.unsqueeze(0) + torch.tensor(jm_cols, dtype=torch.float32, device=dev)
-                lr_batch = self.rest_local_rotations.unsqueeze(0).expand(N_rj, -1, -1)
-                wm_batch = forward_kinematics(lt_batch, lr_batch, self.archetype.skeleton.parent_indices)
-                v0_batch = self.mean_vertices.unsqueeze(0).expand(N_rj, -1, -1)
-                inv_b_batch = self.inv_bind_mean.unsqueeze(0).expand(N_rj, -1, -1, -1)
-                v_pert = lbs(v0_batch, self.identity_weights, wm_batch, inv_b_batch)
-                # Preserve floor grounding identically to _eval_hierarchical_neutral!
-                floor_delta = v_pert[:, :, ax].min(dim=1).values - self._floor_pivot_y
-                v_pert[:, :, ax] = v_pert[:, :, ax] - floor_delta.unsqueeze(1)
-                dv = (v_pert - self.mean_vertices.unsqueeze(0)).reshape(N_rj, 3 * V).cpu().numpy()
-                M_idVert[:, :N_rj] = (dv / steps[:, None]).T.astype(np.float32)
-
+        # With fixed rest rotations, joint translations propagate linearly through FK and LBS.
+        # Joint and skin columns share the same origin. Grounding happens once after decoding.
+        parents = self.archetype.skeleton.parent_indices
+        rest = forward_kinematics(self.mean_local_translations, self.rest_local_rotations, parents)
+        world = rest.detach().cpu().numpy()
+        self._rest_world_rots_np = world[:, :3, :3]
+        self._bind_world_np = world[:, :3, 3]
+        # Calibrated shaft helpers may lie off the line between their drivers.
+        # Apply Mjj to changes from the bind pose so zero raw restores the learned rig.
+        self.follower_offsets = np.zeros_like(self._bind_world_np)
+        plan = self.archetype.joint_plan
+        if plan and plan.followers:
+            ids = [self.archetype.skeleton.joint_index(name) for name in plan.followers]
+            weights = self.joint_estimator.joint_joint_matrix[:, ids].T
+            self.follower_offsets[ids] = self._bind_world_np[ids] - weights @ self._bind_world_np
+        shifts = joint_shifts(self._jm_np, self._rest_world_rots_np, parents)
+        self.identity_joint_eval_matrix = shifts.reshape(3*J, N_rj)
+        M_idVert = np.empty((3*V, N_raw), dtype=np.float32)
+        if N_rj:
+            skin = self.identity_weights.detach().cpu().numpy()
+            M_idVert[:, :N_rj] = (skin @ shifts.reshape(J, 3*N_rj)).reshape(3*V, N_rj)
+        M_idVert[:, N_rj:] = self._sm_np
         self.identity_vertex_eval_matrix = M_idVert
+        self._identity_sparse = scipy.sparse.csr_matrix(M_idVert)
         self.symmetric_vertex_eval_matrix = (M_idVert @ M_g2r) @ M_s2g
 
     def state_to_gui_vector(self, state: BodyState) -> np.ndarray:
@@ -997,63 +995,29 @@ class BodyModel(nn.Module):
 
         raw, global_hat = self.compose_raw_controls_np(state)
         r_joint = raw[: self.num_raw_joint_controls]
-        r_shape = raw[self.num_raw_joint_controls :]
-
-        v_soft = self._mean_v_np.copy()
-        if self.num_raw_shape_controls > 0 and float(np.max(np.abs(r_shape))) > 1e-8:
-            v_soft += (self._sm_np @ r_shape).reshape(V, 3)
-        if state.vertex_deltas is not None and state.vertex_delta_scale != 0.0:
-            v_soft += state.vertex_deltas * float(state.vertex_delta_scale)
-
-        t_bind = self._mean_lt_np.copy()
-        if self.num_raw_joint_controls > 0 and float(np.max(np.abs(r_joint))) > 1e-8:
-            t_bind += (self._jm_np @ r_joint).reshape(J, 3)
-
-        with torch.no_grad():
-            t_t = torch.tensor(t_bind, dtype=torch.float32, device=dev)
-            v_soft_t = torch.tensor(v_soft, dtype=torch.float32, device=dev)
-            bind_new, inv_bind_new = compute_bind_matrices(t_t, self.rest_local_rotations, self.archetype.skeleton.parent_indices)
-            v_t = lbs(v_soft_t, self.identity_weights, bind_new, self.inv_bind_mean)
-
-            # Preserve custom conformed stance as the active neutral baseline (NO forced Unpose unless pose_blend > 0!)
-            if state.conformed_pose_rotations_xyz is not None and (1.0 - float(state.pose_blend)) > 1e-4:
-                stance_f = 1.0 - float(np.clip(state.pose_blend, 0.0, 1.0))
-                stance_r = torch.tensor(state.conformed_pose_rotations_xyz * stance_f, dtype=torch.float32, device=dev)
-                bind_stance = forward_kinematics(t_t, self.rest_local_rotations, self.archetype.skeleton.parent_indices, pose_rotations_xyz=stance_r)
-                v_t = lbs(v_t, self.base_skin_weights, bind_stance, inv_bind_new)
-                wj_np = bind_stance[:, :3, 3].cpu().numpy()
-            else:
-                wj_np = bind_new[:, :3, 3].cpu().numpy()
-
-            floor_y = float(v_t[:, ax].min().item())
-            v_np = v_t.cpu().numpy()
-
-        v_np[:, ax] -= floor_y
-        wj_np[:, ax] -= floor_y
-        sc = float(state.uniform_scale)
-        if abs(sc - 1.0) > 1e-6:
-            v_np *= sc
-            wj_np *= sc
-
-        # Mirrors UE 5.9 BodyShapeEditor.cpp L1994-2005:
-        #   - CoreJoints      -> driven by Skeleton PCA above (+ optional non-parametric JointEstimator delta if vertex_deltas active)
-        #   - DependentJoints -> derived from CoreJoints via M_jj (JointJointMatrix)
-        #   - SurfaceJoints   -> snapped directly to surface vertices via M_jv (weight == 1.0)
         skel = self.archetype.skeleton
-        if state.vertex_deltas is not None and state.vertex_delta_scale != 0.0 and float(np.max(np.abs(state.vertex_deltas))) > 1e-6:
-            dv_nonparam = (state.vertex_deltas * float(state.vertex_delta_scale) * sc).astype(np.float32)
-            dj = (self._fast_jv @ dv_nonparam).astype(np.float32)
-            for ji in skel.dependent_joint_indices:
-                if "_null" in skel.joint_names[ji]:
-                    dj[ji] = dj[skel.parent_indices[ji]]
-            wj_np = wj_np + dj
-        # Interior helpers can reference surface anchors in M_jj.
-        for ji, vi in skel.surface_joint_vertex_map.items():
-            if 0 <= ji < J and 0 <= vi < V:
-                wj_np[ji] = v_np[vi]
+        v_np = self._mean_v_np + (self._identity_sparse @ raw).reshape(V, 3)
+        wj_np = self._bind_world_np + (self.identity_joint_eval_matrix @ r_joint).reshape(J, 3)
+        if state.vertex_deltas is not None and state.vertex_delta_scale:
+            v_np += state.vertex_deltas * float(state.vertex_delta_scale)
+
+        if state.conformed_pose_rotations_xyz is not None and (1.0 - float(state.pose_blend)) > 1e-4:
+            with torch.no_grad():
+                t_bind = self._mean_lt_np + (self._jm_np @ r_joint).reshape(J, 3)
+                t_t = torch.tensor(t_bind, dtype=torch.float32, device=dev)
+                _, inv_bind_new = compute_bind_matrices(t_t, self.rest_local_rotations, skel.parent_indices)
+                stance_f = float(np.clip(1.0 - state.pose_blend, 0.0, 1.0))
+                stance_r = torch.tensor(state.conformed_pose_rotations_xyz * stance_f, dtype=torch.float32, device=dev)
+                bind_stance = forward_kinematics(t_t, self.rest_local_rotations, skel.parent_indices, pose_rotations_xyz=stance_r)
+                v_np = lbs(torch.as_tensor(v_np, device=dev), self.base_skin_weights, bind_stance, inv_bind_new).cpu().numpy()
+                wj_np = bind_stance[:, :3, 3].cpu().numpy()
+
+        # Explicit offsets belong to a conformed identity, independent of the next edit.
+        if state.joint_deltas is not None:
+            wj_np += state.joint_deltas * float(state.vertex_delta_scale)
         if skel.dependent_joint_indices:
             jjm = self.joint_estimator.joint_joint_matrix  # (J, J)
-            dep_pos = (wj_np.T @ jjm).T.astype(np.float32)
+            dep_pos = jjm.T @ wj_np + self.follower_offsets
             for ji in skel.dependent_joint_indices:
                 # Terminal markers lie beyond the last phalanx. Keep their
                 # FK offset instead of clamping them to the anchor hull.
@@ -1063,12 +1027,24 @@ class BodyModel(nn.Module):
                 if float(np.abs(jjm[:, ji]).sum() - abs(float(jjm[ji, ji]))) > 1e-5:
                     wj_np[ji] = dep_pos[ji]
 
-        # Post-fit Humanoit-aligned Proportions & Breasts/Glutes sculpt extensions (bind-space joint+skin warps)
+        for ji, vi in skel.surface_joint_vertex_map.items():
+            wj_np[ji] = v_np[vi]
+
+        # Ground the finished mesh and its skeleton together, preserving relative joint positions.
+        floor = v_np[:, ax].min()
+        v_np[:, ax] -= floor
+        wj_np[:, ax] -= floor
+        sc = float(state.uniform_scale)
+        if abs(sc - 1.0) > 1e-6:
+            v_np *= sc
+            wj_np *= sc
+
         if state.sculpt_ext is not None and not state.sculpt_ext.is_identity():
             v_np, wj_np = apply_body_sculpt_extensions(
                 v_np, wj_np, skel.joint_names, state.sculpt_ext,
                 surface_joint_vertex_map=skel.surface_joint_vertex_map,
-                up_axis=ax,
+                up_axis=ax, parent_indices=skel.parent_indices,
+                skin_weights=self.archetype.default_skin_weights,
             )
 
         if not hasattr(self, "_rest_world_rots_np"):

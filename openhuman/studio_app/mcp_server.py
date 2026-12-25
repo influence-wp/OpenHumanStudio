@@ -34,14 +34,21 @@ def api(path, body=None, **params):
 
 @mcp.tool(annotations=read_only)
 def studio_status() -> dict[str, object]:
-    """读取当前角色、已改值、实测值、质量、revision 和进程。available 是磁盘候选，profiles 是已注册模型。"""
+    """读取当前角色、身体 Raw 与面部 PCA 维数、已改值、实测值、质量、revision 和进程。available 是磁盘候选，profiles 是已注册模型。"""
     return api("metacha/live", scan=True)
+
+
+@mcp.tool(annotations=read_only)
+def studio_expression(revision: str, frames: list[dict[str, FiniteFloat]] | None = None,
+                      probe: bool = False) -> dict[str, object]:
+    """只读。留空查询当前绑定和通道，传 1 到 48 帧通道值（0 到 1，省略为零），或 probe=true 复测眨眼、笑、闭唇与伸舌。返回穿插、牙冠刚性与下唇拉伸。"""
+    return api("metacha/live/expression", dict(frames=frames or [], probe=probe), revision=revision)
 
 
 @mcp.tool(annotations=read_only)
 def studio_controls(query: str = "", profile: Profile | None = None, preset: str | None = None,
                     offset: Offset = 0, limit: Limit = 12) -> dict[str, object]:
-    """按键名片段查范围和当前值，如 measure/、joint/、shape/、face/eye。m 为米，fraction 为比例，sigma 为标准差。"""
+    """按键名片段查范围和当前值，如 measure/、joint/、shape/、sculpt/、face/eye、landmark/eye_l。m 为米，fraction 为比例，degree 为度，sigma 为标准差。"""
     profile = profile or api("metacha/live")["profile"]
     if not profile:
         raise ValueError("先通过 studio_reload 加载模型")
@@ -50,11 +57,42 @@ def studio_controls(query: str = "", profile: Profile | None = None, preset: str
     return dict(**data, total=len(items), controls=items[offset:offset+limit])
 
 
+@mcp.tool(annotations=read_only)
+def studio_joints(revision: str, query: str = "", offset: Offset = 0, limit: Limit = 12) -> dict[str, object]:
+    """查当前骨骼的父子关系、分区、预设校准、体表跟随、坐标和相对预设的骨长变化。按名称、分区、角色或 follow_shape 筛选。"""
+    data = api("metacha/live/joints", revision=revision)
+    items = [r for r in data.pop("joints") if query.casefold() in
+             "/".join([r["name"], r["owner"] or "", r["role"], "follow_shape" if r["follow_shape"] else ""]).casefold()]
+    return dict(**data, total=len(items), joints=items[offset:offset+limit])
+
+
+@mcp.tool(annotations=read_only)
+def studio_landmarks(revision: str, query: str = "", offset: Offset = 0, limit: Limit = 12) -> dict[str, object]:
+    """按关键词回读当前区域手柄和细点的体表顶点、世界坐标（米）与镜像关系。控制键为 kind/name/x、y、z。"""
+    data = api("metacha/live/landmarks", revision=revision)
+    items = [row for row in data.pop("points") if query.casefold() in (row["kind"]+"/"+row["name"]).casefold()]
+    return dict(**data, total=len(items), points=items[offset:offset+limit])
+
+
+@mcp.tool(annotations=read_only)
+def studio_appearance(query: str = "", profile: Profile | None = None, offset: Offset = 0,
+                      limit: Limit = 12) -> dict[str, object]:
+    """查外观键、范围、默认值和颜色。可按 eyes、teeth、look、skin/、eye_l/ 或中文名筛选。"""
+    profile = profile or api("metacha/live")["profile"]
+    if not profile:
+        raise ValueError("请先加载模型")
+    data = api(f"metacha/{profile}/appearance")
+    items = [row for row in data.pop("controls") if query.casefold() in
+             "/".join((row["section"], row["key"], row["label"])).casefold()]
+    return dict(**data, total=len(items), controls=items[offset:offset+limit])
+
+
 @mcp.tool()
 def studio_edit(revision: str, values: dict[str, FiniteFloat | None] | None = None,
                 profile: Profile | None = None, preset: str | None = None, symmetric: bool | None = None,
-                reset: bool = False, preview: bool = False) -> dict[str, object]:
-    """按 revision 批量修改，值为 null 清除此项。切模型、换预设或 reset 会清空旧参数。镜像只传左侧。preview 仅试算。"""
+                reset: bool = False, preview: bool = False, fit: bool = False,
+                appearance: dict[str, str | FiniteFloat | None] | None = None) -> dict[str, object]:
+    """按 revision 批量修改，值为 null 清除此项。切模型、换预设或 reset 会清空旧参数。形状镜像只传左侧。appearance 按外观键独立写入，颜色用 #RRGGBB，双眼需分别传入。preview 仅试算。fit 在当前版本沿新增或改动的方向缩至可行值，默认严格校验。"""
     state = api("metacha/live")
     if revision != state["revision"]:
         raise ValueError("409 编辑版本已更新，请先回读 studio_status")
@@ -74,10 +112,10 @@ def studio_edit(revision: str, values: dict[str, FiniteFloat | None] | None = No
             if name not in edits:
                 continue
             if not other:
-                if symmetric and name.endswith("/x"):
+                if symmetric and name.endswith(("/x", "/yaw", "/roll")):
                     del edits[name]
-            elif not symmetric or name.split("/")[1].endswith("_r"):
-                edits.setdefault(other, edits[name] * (-1 if name.endswith("/x") else 1))
+            elif not symmetric or row.get("secondary", name.split("/")[1].endswith("_r") or name.endswith("_r")):
+                edits.setdefault(other, edits[name] * (-1 if name.endswith(("/x", "/yaw", "/roll")) else 1))
                 if symmetric:
                     del edits[name]
     for name, value in (values or {}).items():
@@ -85,13 +123,22 @@ def studio_edit(revision: str, values: dict[str, FiniteFloat | None] | None = No
             edits.pop(name, None)
         else:
             edits[name] = value
-    body = dict(preset=preset, symmetric=symmetric, values=edits)
+    look = state.get("appearance", {}) if same and preset == state["preset"] and not reset else {}
+    for name, value in (appearance or {}).items():
+        if value is None:
+            look.pop(name, None)
+        else:
+            look[name] = value
+    body = dict(preset=preset, symmetric=symmetric, values=edits, appearance=look)
     path = f"metacha/{key}/edit"
     if preview:
-        info = api(path, body, revision=revision, summary=True, preview=True)
+        info = api(path, body, revision=revision, summary=True, preview=True, fit=fit)
+        if "applied" in info:
+            body["values"] = edits = info["applied"]
         measured = {k[8:]: info["measures"][k[8:]] for k in edits if k.startswith("measure/")}
-        return dict(preview=True, profile=key, revision=revision, **body, measured=measured, quality=info["quality"])
-    return api(path, body, revision=revision, summary=True)
+        return dict(preview=True, profile=key, revision=revision, **body, measured=measured, quality=info["quality"],
+                    **{k: info[k] for k in ("limit", "fraction") if k in info})
+    return api(path, body, revision=revision, summary=True, fit=fit)
 
 
 @mcp.tool()

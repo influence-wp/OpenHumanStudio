@@ -32,6 +32,7 @@ from ..core.validator import DatasetValidator
 from ..core.volumetric_morph import VolumetricGridMorpher, deformation_transfer
 from ..datasets.base import FaceDataset
 from .compile_face_rig import CompileRigConfig, ReverseRigCompiler
+from .mode_selection import energy_rank, visible_axes
 
 
 @dataclass
@@ -45,6 +46,7 @@ class FaceTrainConfig:
     train_face_skin_pca: bool = True
     gene_regularization: float = 0.1
     device: str = "cuda" if torch.cuda.is_available() else "cpu"
+    min_relative_sigma: float = 0.
 
 
 @dataclass
@@ -410,6 +412,7 @@ class FaceTrainer:
             np.add.at(w_sum_packed, packed_idx, np.maximum(blend_w, 0.0))
             patch_meta_tmp.append((region, j_idx, v_idx, packed_idx, blend_w))
 
+        spectra, peaks, self.retention = {}, {}, {}
         # Pass 1B: fit local-frame-centered, boundary-tapered intrinsic Patch PCA (zero whole-head rigid leak!)
         for region, j_idx, v_idx, packed_idx, blend_w in patch_meta_tmp:
             region_joint_indices[region.name] = j_idx.tolist()
@@ -446,10 +449,10 @@ class FaceTrainer:
             else:
                 X = delta_local.reshape(N, K * 3)
                 _, S, Vt = np.linalg.svd(X, full_matrices=False)
-                energy = S ** 2
-                tot = float(energy.sum()) + 1e-12
-                k = int(np.searchsorted(np.cumsum(energy) / tot, self.cfg.variance_ratio) + 1)
-                k = max(1, min(k, self.cfg.max_patch_modes, Vt.shape[0]))
+                energy = S.astype(float) ** 2
+                spectra[region.name] = energy / N
+                rank = energy_rank(energy, self.cfg.variance_ratio)
+                k = min(rank if self.cfg.min_relative_sigma else max(1, rank), self.cfg.max_patch_modes)
                 modes = Vt[:k].T.astype(np.float32)
                 coeffs = (X @ modes).astype(np.float32)
                 if registered:
@@ -462,6 +465,10 @@ class FaceTrainer:
                                 coeffs[:, i] *= -1
                 stds = np.std(coeffs, axis=0).astype(np.float32)
 
+            if registered and self.cfg.min_relative_sigma and N > 1:
+                gain = w_norm[len(j_idx):] * arch.attachment_weights[v_idx]
+                magnitude = np.linalg.norm(modes.reshape(K, 3, len(stds))[len(j_idx):], axis=1)
+                peaks[region.name] = stds * (gain[:, None] * magnitude).max(0, initial=0)
             neutral_pca_coeffs[region.name] = coeffs
             patches.append(
                 PatchRegionModel(
@@ -476,6 +483,15 @@ class FaceTrainer:
                     gizmo_index=region.gizmo_vertex_index,
                 )
             )
+
+        if peaks:
+            threshold = self.cfg.min_relative_sigma * np.ptp(arch.vertices, axis=0).max()
+            selected = visible_axes(regions, spectra, peaks, threshold, self.retention)
+            for p in patches:
+                ids = selected[p.name]
+                p.pca_modes = p.pca_modes[:, ids]
+                p.pca_stds = p.pca_stds[ids]
+                neutral_pca_coeffs[p.name] = neutral_pca_coeffs[p.name][:, ids]
 
         patch_model = PatchBlendModel(arch, J, base_packed, patches)
 

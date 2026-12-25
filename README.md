@@ -28,9 +28,11 @@ python -m scripts.train_metacha train --profile smal
 python -m openhuman.studio_app.server
 ```
 
-训练后分别执行 `python -m scripts.validate_metacha outputs/metacha/anny` 和 `python -m scripts.validate_metacha outputs/metacha/smal`。`qa/identities.json` 记录各身份的逐坐标重建均方根误差（毫米），`qa/endpoints.json` 记录单项边界、镜像与单侧编辑的几何质量、贴表漂移和面部区域外位移。多参数组合需另行验证。
+训练后分别执行 `python -m scripts.validate_metacha outputs/metacha/anny` 和 `python -m scripts.validate_metacha outputs/metacha/smal`。`qa/identities.json` 记录各身份的逐坐标重建均方根误差（毫米），`qa/endpoints.json` 记录单项边界、镜像与单侧编辑的几何质量、贴表漂移和面部区域外位移。[区域 PCA 筛选与组合验证](docs/metacha-validation.md) 说明能量、可见位移、骨位误差与局部形变图的计算和复查方法。
 
-打开 [MetaCha](http://127.0.0.1:8080/) 可切换已训练的模型，默认选择人体。四足模型进入“捏脸”后打开“骨架”，可查看头部和下颌核心骨，以及跟随捏形的粉色贴表骨点。存在 Skill 时可在同一端口打开 [标定编辑器](http://127.0.0.1:8080/calibration)。独立运行标定页时执行 `metacha-creature-calibration studio --workspace .`。
+打开 [MetaCha](http://127.0.0.1:8080/) 可切换已训练的模型，默认选择人体。进入“捏脸”可切换“区域手柄”和“精细点”。拖动修改平面位置，按住 Alt 调深度，Shift 微调。新版四足模型打开“骨架”，可查看头部核心骨、贴表定位的下颌和面部辅助骨。存在 Skill 时可在同一端口打开 [标定编辑器](http://127.0.0.1:8080/calibration)。独立运行标定页时执行 `metacha-creature-calibration studio --workspace .`。
+
+[口腔、妆造与表情验证](docs/metacha-materials.md) 说明 ANny 牙列配准、独立头部标定、表情编译和走跑回放。加载匹配的头部绑定后，在“捏脸”视口点“表情测试”预览当前角色。批量检查可用 MCP 工具 `studio_expression`。
 
 ## 目录结构
 

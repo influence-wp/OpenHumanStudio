@@ -39,11 +39,11 @@ def _anny(sk, v, w):
     groups = {
         "head": ["head", "eye.L", "eye.R"], "neck": ["neck01", "neck02", "neck03"],
         "shoulders": [], "chest": ["spine01", "spine02"], "abdomen_waist": ["spine03", "spine04"],
-        "pelvis_glutes": ["root", "spine05", "pelvis.L", "pelvis.R"],
+        "pelvis": ["root", "spine05", "pelvis.L", "pelvis.R"],
     }
-    plan.owners.update(spine04="pelvis_glutes", spine03="abdomen_waist", spine02="abdomen_waist",
-                       spine01="chest", neck01="chest", neck02="neck", neck03="neck", head="neck")
-    plan.limits.update(pelvis_glutes=3, abdomen_waist=2, chest=2, neck=1, shoulders=3, head=2)
+    plan.owners.update(spine04="pelvis", spine03="pelvis", spine02="pelvis",
+                       spine01="abdomen_waist", neck01="shoulders", neck02="neck", neck03="neck", head="neck")
+    plan.limits.update(pelvis=3, abdomen_waist=1, neck=1, shoulders=3)
     plan.followers["spine05"] = "spine04"
     for side in ("L", "R"):
         tag = "_" + side.lower()
@@ -51,8 +51,8 @@ def _anny(sk, v, w):
         groups["shoulders"] += ["clavicle" + suffix, "shoulder01" + suffix]
         for n in ("clavicle", "shoulder01", "upperarm01"):
             plan.owners[n + suffix] = "shoulders"
-        plan.owners["upperleg01" + suffix] = "pelvis_glutes"
-        plan.owners["eye" + suffix] = "head"
+        plan.owners["upperleg01" + suffix] = "pelvis"
+        plan.fixed.append("eye" + suffix)
         plan.followers["pelvis" + suffix] = "upperleg01" + suffix
         for name, bone, end in (("upperarm", "upperarm", "lowerarm01"), ("forearm", "lowerarm", "wrist"),
                                 ("thigh", "upperleg", "lowerleg01"), ("calf", "lowerleg", "foot")):
@@ -66,13 +66,47 @@ def _anny(sk, v, w):
             ends = [n for n in names if n.endswith(suffix) and n.startswith(prefixes)]
             groups[name + tag] = [("wrist" if name == "hand" else "foot") + suffix] + ends
             plan.owners.update({n: name + tag for n in ends})
-            plan.limits[name + tag] = 5 if name == "hand" else 3
+            plan.limits[name + tag] = 11 if name == "hand" else 6
     fields = {k: w[:, [names.index(n) for n in g]].sum(1) for k, g in groups.items()}
-    mid = rest_positions(sk)[names.index("spine01"), 2] + .035
+    joints = dict(zip(names, rest_positions(sk)))
+    mid = joints["spine01"][2] + .035
     front = np.clip((v[:, 2] - mid) / .12 + .5, 0, 1)
     fields["back"] = fields["chest"] * (1 - front)
     fields["chest"] *= front
+
+    # Separate the joint neighbourhood without adding a second length control.
+    for side in ("L", "R"):
+        tag = "_" + side.lower()
+        for label, src, dst, proximal, hinge, width in (
+            ("elbow", "upperarm", "forearm", "upperarm01", "lowerarm01", .17),
+            ("wrist", "forearm", "hand", "lowerarm01", "wrist", .14),
+            ("knee", "thigh", "calf", "upperleg01", "lowerleg01", .15),
+        ):
+            pivot = joints[hinge + "." + side]
+            axis = pivot - joints[proximal + "." + side]
+            t = (v-pivot) @ axis / (axis @ axis)
+            blend = np.exp(-.5*(t/width)**2)
+            fields[label + tag] = (fields[src + tag] + fields[dst + tag]) * blend
+            fields[src + tag] *= 1-blend
+            fields[dst + tag] *= 1-blend
+
+    # The pelvic, posterior and medial masks share the same proximal support.
+    scale = abs(joints["upperleg01.L"][0] - joints["upperleg01.R"][0])
+    x, y, z = ((v-joints["root"])/scale).T
+    rear = np.clip(-z/.38, 0, 1) * np.exp(-.5*(y/.37)**2)
+    inner = np.clip((z+.12)/.45, 0, 1) * np.exp(-.5*((x/.21)**2 + ((y+.20)/.27)**2))
+    support = ("pelvis", "thigh_l", "thigh_r")
+    pool = sum(fields[k] for k in support)
+    fields["gluteus"], fields["groin"] = pool * rear, pool * inner
+    for key in support:
+        fields[key] *= 1-rear-inner
     return fields, plan
+
+
+def anny_body_pca(arch):
+    """Anatomical capacities of the 27 matched body patches, in ANny's own naming."""
+    sizes = dict(head=1, neck=12, back=12, gluteus=12, groin=12)
+    return dict(global_modes=15, shape_limits={r.name: sizes.get(r.name, 15) for r in arch.regions})
 
 
 def _smal(sk, v, w):
@@ -81,7 +115,7 @@ def _smal(sk, v, w):
     groups = dict(pelvis=[0, 1, 2], abdomen=[3, 4], chest=[5, 6], neck=[15], head=[16, 32], tail=list(range(25, 32)))
     plan.followers["spine_base"] = "lumbar"
     plan.owners.update(lumbar="pelvis", belly="abdomen", spine="abdomen", chest="chest",
-                       withers="chest", neck="neck", head="neck", jaw="head")
+                       withers="chest", neck="neck", head="neck")
     for t in range(25, 32):
         plan.owners[sk.joint_names[t]] = "tail"
     for side, off in (("l", 0), ("r", 4)):
@@ -126,7 +160,8 @@ def body_regions(arch):
         masks[name] = op @ (.5 * (w + fields[other][mirror]))
     arch.regions = _regions(masks)
     sk.dependent_joint_indices = [i for i, n in enumerate(sk.joint_names) if n in plan.followers]
-    sk.core_joint_indices = [i for i, n in enumerate(sk.joint_names) if n not in plan.followers]
+    sk.core_joint_indices = [i for i, n in enumerate(sk.joint_names)
+                             if n not in plan.followers and i not in sk.surface_joint_vertex_map]
     arch.joint_plan = plan
     arch.staged_solver = True
     arch.rig_schema = None
@@ -214,7 +249,11 @@ def head_dataset(body):
     j = rest_positions(sk)[joints]
     v = a.vertices[ids] - j[0]
     t = j - j[0]
-    root = SkeletonSpec(names, [-1] + [0] * (len(names) - 1), t, np.zeros_like(t), list(range(len(t))))
+    anchors_on_crop = {i: int(local[sk.surface_joint_vertex_map[j]]) for i, j in enumerate(joints)
+                       if j in sk.surface_joint_vertex_map}
+    root = SkeletonSpec(names, [-1] + [0] * (len(names) - 1), t, np.zeros_like(t),
+                        [i for i in range(len(t)) if i not in anchors_on_crop],
+                        surface_joint_vertex_map=anchors_on_crop)
     regions, anchors = _features(v, animal)
     for key, index in a.landmarks.items():
         if animal and local[index] >= 0:

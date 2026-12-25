@@ -65,7 +65,10 @@
    <p class="muted">笔刷和套索只改可见面的分区权重，保留原有蒙皮。</p>
   </section>
   <section>
-   <details><summary>解剖标记</summary><div id="landmarks"></div></details>
+   <details><summary>解剖标记与面部控制点</summary>
+    <select id="markerLayer"><option value="">解剖标记</option><option value="handle">区域手柄</option><option value="detail">精细标志点</option></select>
+    <select id="landmarks" aria-label="高亮标志点"></select>
+    <p>选择点后用标记工具点击表面重新定位。已配对的点会同步更新对侧。</p></details>
    <p class="muted">保存为独立候选。正式训练仍需通过数据集标定复核。</p>
   </section>
  </aside>

@@ -13,47 +13,78 @@
   <div class="brand"><svg viewBox="0 0 34 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 25V6l14 15L31 6v19M3 14l9 11m10 0 9-11"/></svg>MetaCha <span>Studio</span></div>
   <label class="catalog"><span>模型</span><select id="profile" aria-label="模型类别"></select></label>
   <div class="spacer"></div>
-  <a data-calibration href="/calibration" target="_blank">资产标定 ↗</a>
-  <a href="/classic" target="_blank">经典工作区 ↗</a>
+  <button data-calibration id="calibrate">资产标定</button>
   <button id="undo" title="撤销上一次编辑" disabled>↶ 撤销</button>
   <button id="reset">重置</button>
   <button id="export" class="primary">导出 OBJ ↓</button>
 </header>
 <main>
-  <aside id="library">
-    <section><div class="label">初始形态 <span id="identityCount"></span></div><div id="presets"></div></section>
-    <section class="choose">
-      <div class="tabs" id="tabs"><button data-tab="measure" class="on">测量</button><button data-tab="body">捏体</button><button data-tab="face">捏脸</button></div>
-      <div class="label" id="sectionLabel"></div>
-      <nav id="regions"></nav>
+  <aside id="library" aria-label="塑形参数">
+    <section class="identity">
+      <label>初始形态<select id="presets" aria-label="初始形态"></select></label>
+      <label class="option">左右镜像<input id="mirror" type="checkbox" checked aria-label="左右镜像"></label>
     </section>
-    <div class="option"><span>左右镜像</span><input id="mirror" type="checkbox" checked aria-label="左右镜像"></div>
+    <section class="heading">
+      <div class="tabs" id="tabs">
+        <button data-area="body" class="on">捏体</button><button data-area="face">捏脸</button><button data-area="look" hidden>妆造材质</button>
+      </div>
+      <div id="subtabs">
+        <button data-tab="measure">测量</button><button data-tab="body">分区</button><button data-tab="sculpt" hidden>比例</button>
+        <button data-tab="face" hidden>脸型</button><button data-tab="eyes" hidden>眼睛</button><button data-tab="teeth" hidden>牙齿</button>
+      </div>
+      <div class="label"><label id="sectionLabel" for="regions"></label><button id="clearGroup" disabled>重置本区</button></div>
+      <select id="regions" aria-label="选择区域"></select>
+      <div id="measureTools" hidden>
+        <button id="pinGroup" title="约束本组当前所有测量值">锁定本组</button>
+        <button id="csv">导出测量 CSV</button>
+      </div>
+      <div id="eyeTools" hidden>
+        <div class="tabs"><button data-eye="both" class="on">双眼</button><button data-eye="eye_l">左眼</button><button data-eye="eye_r">右眼</button></div>
+        <button id="eyeShape">调节眼眶与眼睑 →</button>
+      </div>
+      <div id="teethTools" hidden>
+        <div class="dentalCaption">MakeHuman 牙列 · 32 颗<button id="tongue" aria-pressed="false">显示舌头</button></div>
+        <label>预览开合<input id="archGap" type="range" min="0" max="18" step=".25" value="4" aria-label="牙列预览开合"></label>
+      </div>
+      <div id="faceTools" hidden>
+        <div class="tabs"><button data-layer="face" title="拖动手柄，整体调节面部分区">区域手柄</button><button data-layer="landmark" title="拖动眼角、鼻翼、嘴角等局部标志点">精细点</button></div>
+        <select id="pointChoice" aria-label="精细标志点" hidden></select>
+        <div id="centerTools" hidden>
+          <span id="centerInfo">中线已锁定</span>
+          <button id="allowOffset" title="仅对当前区域或当前精细点生效" hidden>允许偏离中线</button>
+        </div>
+      </div>
+    </section>
+    <div id="parameters"></div>
+    <section class="readout">
+      <div class="label">主体网格检查 <span id="qstate"></span></div>
+      <div id="quality"></div><div id="note" role="status"></div>
+    </section>
   </aside>
   <div id="stage">
     <canvas id="canvas"></canvas>
+    <div id="facePoints" aria-label="面部控制点" hidden></div>
     <div class="stagebar">
       <div id="directions" class="float">
         <button data-view="free" class="on">三分之四</button><button data-view="front">正面</button><button data-view="side">侧面</button><button data-view="back">背面</button>
       </div>
       <div id="overlays" class="float">
+        <button id="expression" hidden aria-pressed="false" title="按当前形态测试眨眼、微笑、闭唇和伸舌">▶ 表情测试</button>
+        <button id="showPoints" class="on" aria-pressed="true" aria-controls="facePoints" hidden>控制点</button>
         <button id="weights">分区</button><button id="bones">骨架</button><button id="wire">线框</button>
       </div>
     </div>
     <div id="loader">正在载入模型…</div>
     <div id="tooltip" hidden></div>
     <div id="legend" hidden></div>
-    <div class="stagefoot"><span id="tips">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="float"><button id="fit">全身</button><button id="head">头部</button></div></div>
+    <div class="stagefoot"><select id="lighting" aria-label="视口灯光"><option value="studio">摄影棚</option><option value="soft">柔光</option><option value="side">侧光</option><option value="clay">素模</option></select><span id="tips">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="float"><button id="fit">全身</button><button id="head">头部</button><button id="closeEyes" hidden>眼部</button><button id="closeTeeth" hidden>牙列</button></div></div>
   </div>
-  <aside id="inspector">
-    <section class="heading"><div class="label" id="kind"></div><h1 id="title">形态参数</h1></section>
-    <div id="parameters"></div>
-    <section class="readout">
-      <div class="label">网格检查 <span id="qstate"></span></div>
-      <div id="quality"></div><div id="note" role="status"></div>
-    </section>
-  </aside>
 </main>
 <footer><div><i></i><span id="status">准备中</span></div><span id="meshInfo"></span><span class="spacer"></span><span id="selection"></span></footer>
+<dialog id="calibrationPanel" aria-label="资产标定">
+  <div><strong>资产标定</strong><button id="backToStudio">返回塑形</button></div>
+  <iframe title="标定编辑器"></iframe>
+</dialog>
 <script type="module" src="/static/metacha.js"></script>
 </body>
 </html>

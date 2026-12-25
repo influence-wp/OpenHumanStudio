@@ -1,29 +1,20 @@
-"""MetaHuman-Aligned Parametric Teeth Subsystem (mirrors UE 5.9 `FMetaHumanCharacterTeethProperties`).
-
-Supports:
-1. Exact UE 5.9 MetaHuman Teeth sculpting parameters (ToothLength, ToothSpacing, UpperShift, LowerShift,
-   Overbite, Overjet, WornDown, Polycanine, RecedingGums, Narrowness, Variation) — strictly part of
-   neutral Face Identity Sculpting (with transient `preview_jaw_open` ONLY to inspect teeth while editing!).
-2. Procedural anatomical Upper & Lower Dental Arch + Gum mesh builder for open-source datasets
-   (like Naver Anny / MakeHuman) that do not ship teeth meshes; private custom datasets can supply
-   their own `teeth_upper` / `teeth_lower` meshes in `ArchetypeSpec.accessories`.
-3. Rigid jaw/head bone attachment (`teeth_upper -> head`, `teeth_lower -> jaw`) so lower teeth track
-   `jawOpen / jawLeft / jawRight / jawForward` naturally during OpenRigLogic animation!
-"""
-
+"""Neutral controls for the registered MakeHuman hm08 oral asset."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Dict, List, Tuple
+from functools import lru_cache
+from hashlib import sha256
+from pathlib import Path
+
 import numpy as np
 
 
 @dataclass
 class TeethProperties:
-    """1:1 mirror of UE 5.9 `FMetaHumanCharacterTeethProperties` geometric sculpting parameters."""
+    """Dimensionless controls on the registered crowns, gums and jaw."""
 
     tooth_length: float = 0.0      # [-1, 1]
-    tooth_spacing: float = 0.0     # [-1, 1]
+    tooth_spacing: float = 0.0     # [0, 1]
     upper_shift: float = 0.0       # [-1, 1] vertical upper arch offset
     lower_shift: float = 0.0       # [-1, 1] vertical lower arch offset
     overbite: float = 0.0          # [-1, 1] vertical overlap of upper over lower incisors
@@ -34,11 +25,11 @@ class TeethProperties:
     narrowness: float = 0.0        # [0, 1] narrows lateral dental arch width
     variation: float = 0.0         # [0, 1] subtle natural tooth height/angle irregularity
 
-    def to_dict(self) -> Dict[str, float]:
+    def to_dict(self) -> dict[str, float]:
         return {k: float(v) for k, v in asdict(self).items()}
 
     @classmethod
-    def from_dict(cls, d: Dict[str, float]) -> "TeethProperties":
+    def from_dict(cls, d: dict[str, float]) -> "TeethProperties":
         fields = cls.__dataclass_fields__
         return cls(**{k: float(d[k]) for k in fields if k in d})
 
@@ -46,249 +37,188 @@ class TeethProperties:
         return TeethProperties(**self.to_dict())
 
 
-def _build_single_dental_arch(
-    is_upper: bool,
-    arch_center: np.ndarray,  # (3,) in Y-up meters
-    arch_width: float = 0.026,
-    arch_depth: float = 0.025,
-    gum_height: float = 0.0085,
-    crown_height: float = 0.0085,
-    num_teeth: int = 12,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Generate a clean anatomical horseshoe dental arch (individual sculpted tooth crowns + smooth gum).
-
-    Returns:
-        vertices: (V, 3) float32
-        faces: (F, 3) int32 (CCW outward normals)
-        meta: (V, 4) float32 -> [arch_u (-1..1), crown_t (0=gum_root..1=biting_edge), is_gum (0/1), tooth_idx]
-    """
-    sign_y = -1.0 if is_upper else 1.0  # upper teeth point down (-Y); lower teeth point up (+Y)
-    verts: List[np.ndarray] = []
-    faces: List[List[int]] = []
-    meta: List[List[float]] = []
-
-    # 1) Smooth horseshoe gum ridge (16 angular segments x 4 cross-section rings)
-    n_ang = 24
-    angles = np.linspace(-0.72 * np.pi, 0.72 * np.pi, n_ang)
-    # Cross-section profile (radial_offset, vertical_offset_from_gumline)
-    # Inner back -> root top -> outer front -> gum edge
-    prof = [
-        (-0.0055, -sign_y * gum_height * 0.9),
-        (-0.0015, -sign_y * gum_height * 1.05),
-        (0.0035, -sign_y * gum_height * 0.65),
-        (0.0038, sign_y * 0.0012),
-        (-0.0045, sign_y * 0.0010),
-    ]
-    n_p = len(prof)
-    gum_base_v = 0
-    for ai, ang in enumerate(angles):
-        u = float(ang / (0.72 * np.pi))  # -1..1
-        # Parabolic/elliptic dental arch (front is +Z, sides are +-X)
-        cx = arch_width * np.sin(ang) * (1.0 - 0.12 * (1.0 - np.cos(ang)))
-        cz = arch_depth * (np.cos(ang) - 1.0)  # 0 at front incisors, negative toward molars
-        nx, nz = np.sin(ang), np.cos(ang)
-        for pi, (dr, dy) in enumerate(prof):
-            p = arch_center + np.array([cx + nx * dr, dy, cz + nz * dr], dtype=np.float32)
-            verts.append(p)
-            crown_t = 0.0 if pi < 3 else 0.15
-            meta.append([u, crown_t, 1.0, -1.0])
-
-    for ai in range(n_ang - 1):
-        for pi in range(n_p):
-            p_next = (pi + 1) % n_p
-            v00 = gum_base_v + ai * n_p + pi
-            v01 = gum_base_v + ai * n_p + p_next
-            v10 = gum_base_v + (ai + 1) * n_p + pi
-            v11 = gum_base_v + (ai + 1) * n_p + p_next
-            if is_upper:
-                faces.append([v00, v10, v11])
-                faces.append([v00, v11, v01])
-            else:
-                faces.append([v00, v11, v10])
-                faces.append([v00, v01, v11])
-
-    # 2) Individual sculpted anatomical tooth crowns along the arch
-    # Symmetry index from center: 0=central incisor, 1=lateral incisor, 2=canine, 3=premolar1, 4=premolar2, 5=molar
-    tooth_angles = np.linspace(-0.62 * np.pi, 0.62 * np.pi, num_teeth)
-    for ti, ang in enumerate(tooth_angles):
-        u = float(ang / (0.62 * np.pi))
-        rank = abs(ti - (num_teeth - 1) / 2.0)  # 0.5 (central) .. 5.5 (molar)
-        # Anatomical tooth proportions (wider central incisors, slightly longer canines)
-        is_canine = 2.0 <= rank <= 3.0
-        w_half = (0.0038 if rank < 1.0 else (0.0033 if rank < 3.0 else 0.0037)) * (0.90 if not is_upper else 1.0)
-        d_half = 0.0024 if rank < 2.5 else 0.0032
-        h_tooth = crown_height * (1.06 if (is_upper and rank < 1.0) else (1.04 if is_canine else (0.94 if rank > 3.5 else 0.98)))
-        if not is_upper:
-            h_tooth *= 0.88
-
-        cx = arch_width * np.sin(ang) * (1.0 - 0.12 * (1.0 - np.cos(ang)))
-        cz = arch_depth * (np.cos(ang) - 1.0)
-        # Local tangent & outward normal
-        n_vec = np.array([np.sin(ang), 0.0, np.cos(ang)], dtype=np.float32)
-        n_vec /= np.linalg.norm(n_vec) + 1e-8
-        t_vec = np.array([np.cos(ang), 0.0, -np.sin(ang)], dtype=np.float32)
-
-        base_idx = len(verts)
-        # 4 height rings x 8 perimeter points around each rounded rectangular crown
-        ring_ts = [0.0, 0.35, 0.78, 1.0]
-        ring_scales = [(0.86, 0.90), (1.00, 1.02), (0.96, 0.80), (0.72, 0.35)]
-        n_ring_pts = 8
-        ring_thetas = np.linspace(0.0, 2.0 * np.pi, n_ring_pts, endpoint=False)
-        for rt, (sx, sz) in zip(ring_ts, ring_scales):
-            for th in ring_thetas:
-                # Rounded square cross-section (superellipse)
-                ct, st = np.cos(th), np.sin(th)
-                lx = np.sign(ct) * (abs(ct) ** 0.75) * w_half * sx
-                lz = np.sign(st) * (abs(st) ** 0.75) * d_half * sz
-                # Slight labial curve on incisors, pointed tip on canines
-                tip_extra = 0.0012 * rt if (is_canine and abs(ct) < 0.45) else 0.0
-                ly = sign_y * (rt * h_tooth + tip_extra - 0.0005)
-                p = arch_center + np.array([cx, 0.0, cz], dtype=np.float32) + t_vec * lx + n_vec * (lz + 0.0008)
-                p[1] += ly
-                verts.append(p)
-                meta.append([u, float(rt), 0.0, float(ti)])
-
-        # Side quads between height rings
-        for ri in range(len(ring_ts) - 1):
-            for pi in range(n_ring_pts):
-                p_next = (pi + 1) % n_ring_pts
-                v00 = base_idx + ri * n_ring_pts + pi
-                v01 = base_idx + ri * n_ring_pts + p_next
-                v10 = base_idx + (ri + 1) * n_ring_pts + pi
-                v11 = base_idx + (ri + 1) * n_ring_pts + p_next
-                if is_upper:
-                    faces.append([v00, v01, v11])
-                    faces.append([v00, v11, v10])
-                else:
-                    faces.append([v00, v11, v01])
-                    faces.append([v00, v10, v11])
-
-        # Cap biting edge
-        tip_center_idx = len(verts)
-        tip_p = arch_center + np.array([cx, sign_y * (h_tooth + (0.0014 if is_canine else 0.0)), cz], dtype=np.float32) + n_vec * 0.0006
-        verts.append(tip_p)
-        meta.append([u, 1.0, 0.0, float(ti)])
-        top_ring_start = base_idx + (len(ring_ts) - 1) * n_ring_pts
-        for pi in range(n_ring_pts):
-            p_next = (pi + 1) % n_ring_pts
-            if is_upper:
-                faces.append([top_ring_start + pi, top_ring_start + p_next, tip_center_idx])
-            else:
-                faces.append([top_ring_start + p_next, top_ring_start + pi, tip_center_idx])
-
-    return (
-        np.asarray(verts, dtype=np.float32),
-        np.asarray(faces, dtype=np.int32),
-        np.asarray(meta, dtype=np.float32),
-    )
+@lru_cache(maxsize=1)
+def oral_asset():
+    with np.load(Path(__file__).parent / "assets/hm08-mouth.npz") as data:
+        result = dict(data)
+    for a in result.values():
+        a.setflags(write=False)
+    return result
 
 
-def build_anatomical_teeth_for_head(
-    head_vertices: np.ndarray,
-    joint_positions: np.ndarray,
-    joint_names: List[str],
-) -> Dict[str, Tuple[np.ndarray, np.ndarray, np.ndarray]]:
-    """Build upper & lower teeth meshes positioned inside ANY head mesh's oral cavity."""
-    # Locate mouth/lip center from facial joints or anterior lower-face geometry
-    def _j_or(substr: str, fallback: np.ndarray) -> np.ndarray:
-        ms = [i for i, n in enumerate(joint_names) if substr.lower() in n.lower()]
-        return joint_positions[ms].mean(axis=0) if ms else fallback
-
-    # Find anterior lip center from oris bones (MakeHuman) or mouth region
-    upper_lip = _j_or("oris06", np.array([0.0, -0.028, 0.088], dtype=np.float32))
-    lower_lip = _j_or("oris01", np.array([0.0, -0.042, 0.086], dtype=np.float32))
-    mouth_y = 0.5 * (float(upper_lip[1]) + float(lower_lip[1]))
-    mouth_z = min(float(upper_lip[2]), float(lower_lip[2])) - 0.0175  # recessed cleanly behind lips & corners!
-
-    upper_center = np.array([0.0, mouth_y + 0.0080, mouth_z + 0.0012], dtype=np.float32)
-    lower_center = np.array([0.0, mouth_y - 0.0076, mouth_z - 0.0010], dtype=np.float32)
-
-    uv, uf, um = _build_single_dental_arch(True, upper_center, arch_width=0.0205, arch_depth=0.020, gum_height=0.0065, crown_height=0.0078)
-    lv, lf, lm = _build_single_dental_arch(False, lower_center, arch_width=0.0190, arch_depth=0.0185, gum_height=0.0065, crown_height=0.0072)
-    return {
-        "teeth_upper": (uv, uf, um),
-        "teeth_lower": (lv, lf, lm),
-    }
+def registered_mouth(arch):
+    """Only accept the exact oriented, ordered triangles used for the calibration."""
+    if getattr(arch, "character_type", None) != "humanoid" or not hasattr(arch, "faces"):
+        return False
+    return sha256(np.asarray(arch.faces, dtype="<u4").tobytes()).hexdigest() == oral_asset()["topology"].item()
 
 
-def deform_teeth_vertices(
-    base_verts: np.ndarray,
-    meta: np.ndarray,  # (V, 4): [arch_u, crown_t, is_gum, tooth_idx]
-    props: TeethProperties,
-    is_upper: bool,
-) -> np.ndarray:
-    """Apply all 11 MetaHuman `TeethProperties` cleanly to an upper or lower dental arch (<0.1 ms)."""
-    v = base_verts.astype(np.float32).copy()
-    if len(v) == 0:
-        return v
+def mouth_transform(vertices):
+    """Least-squares diagonal scale and translation over the registered inner walls."""
+    asset = oral_asset()
+    ref = asset["reference"].astype(float)
+    target = vertices[asset["anchor_ids"]].astype(float)
+    x, y = ref-ref.mean(0), target-target.mean(0)
+    scale = (x*y).sum(0)/(x*x).sum(0)
+    origin = target.mean(0)-scale*ref.mean(0)
+    return dict(origin=origin.tolist(), scale=scale.tolist())
 
-    u = meta[:, 0]         # -1..1 along arch
-    crown_t = meta[:, 1]   # 0 (gum) .. 1 (biting tip)
-    is_gum = meta[:, 2] > 0.5
-    tooth_idx = meta[:, 3]
-    sign_y = -1.0 if is_upper else 1.0
-    center = v.mean(axis=0)
 
-    # 1) Narrowness: compress lateral X arch width
-    if abs(props.narrowness) > 1e-4:
-        x_scale = 1.0 - 0.22 * float(np.clip(props.narrowness, 0.0, 1.0))
-        v[:, 0] = center[0] + (v[:, 0] - center[0]) * x_scale
+@lru_cache(maxsize=1)
+def oral_lattice():
+    """Rest-space linear RBF with an affine tail. Cache the map to a 6 mm grid."""
+    from scipy.interpolate import RBFInterpolator
+    a = oral_asset()
+    reference = a["field_rest"].astype(float)
+    lo = a["vertices"].min(0).astype(float) - .003
+    span = a["vertices"].max(0) + .003 - lo
+    cells = np.ceil(span/.006).astype(int)
+    step = span / cells
+    grid = np.indices(cells+1).reshape(3, -1).T * step + lo
+    interpolate = RBFInterpolator(reference, np.eye(len(reference)), kernel="linear", degree=1)
+    return dict(origin=lo.tolist(), step=step.tolist(), shape=(cells+1).tolist()), interpolate(grid).astype("<f4")
 
-    # 2) ToothLength: lengthen/shorten crowns along vertical axis
-    if abs(props.tooth_length) > 1e-4:
-        dl = 0.0032 * float(np.clip(props.tooth_length, -1.0, 1.0))
-        v[:, 1] += sign_y * dl * np.where(is_gum, 0.0, crown_t)
 
-    # 3) ToothSpacing: shrink/expand individual tooth crowns around their own tooth center
-    if abs(props.tooth_spacing) > 1e-4:
-        sp = float(np.clip(props.tooth_spacing, -1.0, 1.0))
-        scale_t = 1.0 - 0.25 * sp
-        for ti in np.unique(tooth_idx):
-            if ti < 0:
-                continue
-            m = tooth_idx == ti
-            tc = v[m].mean(axis=0)
-            # Only scale tangential width (X/Z), not vertical Y
-            v[m, 0] = tc[0] + (v[m, 0] - tc[0]) * scale_t
-            v[m, 2] = tc[2] + (v[m, 2] - tc[2]) * (0.5 + 0.5 * scale_t)
+def mouth_field(vertices, frame):
+    """Evaluate only identity edits. An animated tongue must never pull the teeth."""
+    a = oral_asset()
+    local = (vertices[a["field_ids"]] - frame["origin"]) / frame["scale"]
+    grid, weights = oral_lattice()
+    samples = weights @ (local-a["field_rest"]).astype("<f4")
+    return samples.reshape(*grid["shape"], 3)
 
-    # 4) WornDown: flatten biting tips back toward gumline
-    if props.worn_down > 1e-4:
-        wd = float(np.clip(props.worn_down, 0.0, 1.0))
-        tip_mask = (~is_gum) & (crown_t > 0.7)
-        v[tip_mask, 1] -= sign_y * 0.0022 * wd * ((crown_t[tip_mask] - 0.7) / 0.3)
 
-    # 5) Polycanine: accentuate canine tooth tips (indices 3 & 8 on 12-tooth arch)
-    if props.polycanine > 1e-4:
-        pc = float(np.clip(props.polycanine, 0.0, 1.0))
-        canine_m = (~is_gum) & ((np.abs(tooth_idx - 3.0) < 0.5) | (np.abs(tooth_idx - 8.0) < 0.5))
-        v[canine_m, 1] += sign_y * 0.0028 * pc * (crown_t[canine_m] ** 1.5)
+def fit_mouth(points, vertices, frame):
+    from scipy.ndimage import map_coordinates
+    grid, _ = oral_lattice()
+    field = mouth_field(vertices, frame)
+    at = ((points-grid["origin"])/grid["step"]).T
+    offset = np.stack([map_coordinates(layer, at, order=1, mode="nearest") for layer in np.moveaxis(field, -1, 0)], 1)
+    return (points+offset)*frame["scale"] + frame["origin"]
 
-    # 6) RecedingGums: retract gum ridge away from biting edges
-    if props.receding_gums > 1e-4:
-        rg = float(np.clip(props.receding_gums, 0.0, 1.0))
-        v[is_gum, 1] -= sign_y * 0.0028 * rg
 
-    # 7) Variation: deterministic organic irregularity per tooth
-    if props.variation > 1e-4:
-        va = float(np.clip(props.variation, 0.0, 1.0))
-        for ti in np.unique(tooth_idx):
-            if ti < 0:
-                continue
-            m = tooth_idx == ti
-            h_jit = float(np.sin(ti * 2.7 + (0.4 if is_upper else 1.9))) * 0.0014 * va
-            z_jit = float(np.cos(ti * 3.3 + (1.1 if is_upper else 0.2))) * 0.0010 * va
-            v[m, 1] += sign_y * h_jit * crown_t[m]
-            v[m, 2] += z_jit * crown_t[m]
-
-    # 8) UpperShift / LowerShift + Overbite / Overjet
-    if is_upper:
-        v[:, 1] += 0.0040 * float(np.clip(props.upper_shift, -1.0, 1.0))
-        v[:, 1] -= 0.0025 * float(np.clip(props.overbite, -1.0, 1.0))
-        v[:, 2] += 0.0030 * float(np.clip(props.overjet, -1.0, 1.0))
+def build_anatomical_teeth_for_head(head_vertices, joint_positions, joint_names):
+    """Compatibility adapter for the legacy standalone two-part head/jaw evaluator."""
+    asset = oral_asset()
+    lip_ids = [i for i, name in enumerate(joint_names) if "oris" in name.lower()]
+    if lip_ids:
+        center = joint_positions[lip_ids].mean(0)
     else:
-        v[:, 1] += 0.0040 * float(np.clip(props.lower_shift, -1.0, 1.0))
-        v[:, 1] += 0.0015 * float(np.clip(props.overbite, -1.0, 1.0))
-        v[:, 2] -= 0.0020 * float(np.clip(props.overjet, -1.0, 1.0))
+        lo, hi = head_vertices.min(0), head_vertices.max(0)
+        center = lo + (hi-lo)*[.5, .29, .93]
+    vertices = (asset["vertices"] - [0., 1.451, .152] + center).astype(np.float32)
+    faces = asset["faces"].astype(np.int32)
+    tags = asset["tags"]
+    lower = tags[:, 0] >= .5
+    result = {}
+    for name, mask in (("teeth_upper", ~lower), ("teeth_lower", lower)):
+        # Split only for the old two-bone interface. The Studio retains the continuous palate.
+        indices, local = np.unique(faces[mask[faces].sum(1) >= 2], return_inverse=True)
+        local_tags = np.column_stack([tags[indices], asset["vertices"][indices]])
+        result[name] = vertices[indices], local.reshape(-1, 3).astype(np.int32), local_tags
+    return result
 
+
+def deform_teeth_vertices(base_verts: np.ndarray, meta: np.ndarray, props: TeethProperties,
+                          is_upper: bool | None = None) -> np.ndarray:
+    """Apply neutral edits without rebuilding crowns or changing the authored topology."""
+    v = base_verts.astype(np.float32).copy()
+    jaw, height, gum, index = meta[:, :4].T
+    if is_upper is not None:
+        jaw = np.full_like(jaw, 0. if is_upper else 1.)
+    sign = 2*jaw-1
+    crown = gum < .5
+    if props.tooth_spacing:
+        # Different centers for all 32 teeth, including opposing pairs on the two arches.
+        part = (index+16*(jaw > .5)).astype(int)
+        for i in np.unique(part[crown]):
+            sel = (part == i) & crown
+            center = v[sel].mean(0)
+            v[sel] -= (v[sel]-center)*[.19*props.tooth_spacing, 0., .16*props.tooth_spacing]
+    # The attached mucosa and palate follow the inner mouth. Deform the free
+    # gingival margin and the crowns, tapering displacement towards those attachments.
+    x, y, z = (meta[:, 4:7] if meta.shape[1] == 7 else base_verts).T
+    def ramp(t):
+        t = np.clip(t, 0., 1.)
+        return t*t*(3.-2.*t)
+    anterior = ramp((z-.107)/.028)
+    radius = np.hypot(x, np.maximum(z-.106, 0.))
+    labial = ramp((radius-.026)/.006)
+    upper_margin = ramp((1.465-y)/.006)
+    lower_margin = ramp((y-1.442)/.004)
+    margin = labial*ramp((.036-radius)/.004)*((1.-jaw)*upper_margin + jaw*lower_margin)
+    mobile = np.where(crown, 1., margin)
+    v[:, 0] -= (v[:, 0]-base_verts[:, 0]+x)*.05*props.narrowness*labial
+    # The incisal tip travels less than the cervical edge, preserving occlusion.
+    change = (.00125*height-.001)*props.tooth_length
+    change -= .0015*props.worn_down*height**2
+    change += .0009*props.polycanine*(np.abs(index-7.5) == 2.5)*height**2
+    change -= .00125*props.receding_gums*gum
+    phase = index*2.7+jaw*1.4
+    change += .00042*np.sin(phase)*height**2*props.variation
+    offset = .0006*((1.-jaw)*props.upper_shift + jaw*props.lower_shift)
+    v[:, 1] += mobile*(sign*change + offset + sign*.00031*props.overbite*(.3+.7*anterior))
+    v[:, 2] -= (height + .2*gum*margin)*sign*.0007*props.overjet*anterior
     return v
+
+
+def bite_clearance(vertices, faces, tags):
+    """Smallest upward separation of the opposing crowns along the jaw axis, in metres."""
+    jaw, _, gum, _ = tags[faces[:, 0]].T
+    upper = vertices[faces[(gum < .5) & (jaw < .5)]].astype(float)
+    lower = vertices[faces[(gum < .5) & (jaw > .5)]].astype(float)
+    # Keep only pairs with overlapping XZ projections and an upper bite surface below the lower one.
+    # The two dental arches have equal, ordered sets of teeth. At each position
+    # candidates arise on the opposite tooth or one of its two immediate neighbors.
+    order = tags[faces[:, 0], 3]
+    upper = upper[np.argsort(order[(gum < .5) & (jaw < .5)])].reshape(16, -1, 3, 3)
+    lower = lower[np.argsort(order[(gum < .5) & (jaw > .5)])].reshape(16, -1, 3, 3)
+    candidates = []
+    umin = upper.min(2)
+    lmax = lower.max(2)
+    for k in range(16):
+        lo, hi = max(k-1,0), min(k+2,16)
+        keep = umin[k,:,1] < lmax[lo:hi,:,1].max()
+        if not keep.any():
+            continue
+        v = upper[k,keep]
+        w = lower[lo:hi][lmax[lo:hi,:,1] > umin[k,:,1].min()]
+        al, ah = v.min(1), v.max(1)
+        bl, bh = w.min(1), w.max(1)
+        valid = al[:,None,1] < bh[:,1]
+        for axis in (0,2):
+            valid &= (al[:,None,axis] <= bh[:,axis]) & (ah[:,None,axis] >= bl[:,axis])
+        i,j = np.nonzero(valid)
+        if len(i):
+            candidates.append((v[i], w[j]))
+    if not candidates:
+        return 0.
+    u, l = (np.concatenate(parts) for parts in zip(*candidates))
+    # Separating axes include both face normals and all nine pairs of edges.
+    # The six vertical planes reject pairs whose XZ bounding boxes only touch.
+    e = np.roll(u, -1, 1)-u
+    f = np.roll(l, -1, 1)-l
+    axes = np.concatenate([np.cross(e[:, :1], e[:, 1:2]), np.cross(f[:, :1], f[:, 1:2]),
+                           np.cross(e[:, :, None], f[:, None, :]).reshape(-1, 9, 3),
+                           np.cross(np.concatenate([e, f], 1), [0., 1., 0.])], 1)
+    axes[axes[:, :, 1] < 0] *= -1
+    p = u @ axes.transpose(0, 2, 1)
+    q = l @ axes.transpose(0, 2, 1)
+    delta = q.max(1)-p.min(1)
+    y = axes[:, :, 1]
+    vertical = y < 1.e-14
+    separated = (vertical & ((delta < 0) | (p.max(1) < q.min(1)))).any(1)
+    gap = np.divide(delta, y, where=~vertical, out=np.full_like(delta, np.inf))
+    return float(gap[~separated].min(1).max(initial=0.))
+
+
+def articulated_mouth(props):
+    """Keep the roots embedded and separate touching incisal surfaces symmetrically."""
+    a = oral_asset()
+    tags = a["tags"]
+    v = deform_teeth_vertices(a["vertices"], tags, props)
+    gap = bite_clearance(v, a["faces"], tags)
+    if gap:
+        gap += 1.e-5
+        v[:, 1] += (.5-tags[:, 0])*(1.-tags[:, 2])*gap
+    return v, gap

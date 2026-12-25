@@ -63,6 +63,42 @@ def raster(points, faces):
     return ids, depth.astype(np.float32)
 
 
+def measurement_paths(arch, camera):
+    """Project the exact tape points used by the calibrated measurements."""
+    from .measurements import _eval_contour_points_np
+
+    for spec in arch.measurements:
+        if spec.kind == "semantic":
+            continue
+        points = _eval_contour_points_np(arch.vertices, spec)
+        if points is None or len(points) < 2:
+            continue
+        if spec.kind in ("axis", "height"):
+            # Display only the measured component, even when the endpoints lie on different limbs.
+            ends = np.repeat(points[1:2], 2, axis=0)
+            ends[0, spec.axis] = points[0, spec.axis]
+            yield "axis", camera(ends)[:, :2]
+        elif spec.kind == "circumference":
+            yield "ring", camera(np.vstack((points, points[0])))[:, :2]
+        else:
+            yield "length", camera(points)[:, :2]
+
+
+def measurement_view(arch, camera, base):
+    # Supersampling smooths the stroke without moving the sampled geometry.
+    overlay = Image.new("RGBA", (4*SIZE, 4*SIZE))
+    draw = ImageDraw.Draw(overlay)
+    for kind, xy in measurement_paths(arch, camera):
+        points = [tuple(p) for p in np.rint(xy*4).astype(int)]
+        color = {"axis": "#fd86ad", "length": "#ffc76a", "ring": "#32edce"}[kind]
+        for width, ink in ((12, "#102538"), (7, color)):
+            draw.line(points, fill=ink, width=width, joint="curve")
+            if kind == "axis":
+                for x, y in points:
+                    draw.line((x-16, y, x+16, y), fill=ink, width=width)
+    return Image.alpha_composite(base.convert("RGBA"), overlay.resize(base.size, Image.Resampling.LANCZOS))
+
+
 def render(arch, directory):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
@@ -71,6 +107,8 @@ def render(arch, directory):
     (directory / "mesh.json").write_text(json.dumps(dict(up=arch.up_axis,
         key=fingerprint(arch.vertices, arch.faces, arch.up_axis))), encoding="utf-8")
     v, f, sk = arch.vertices, arch.faces, arch.skeleton
+    from .face_landmarks import check_markers
+    markers = check_markers(arch)
     fields = region_weights(arch)
     palette = np.random.default_rng(17).integers(45, 246, (max(len(arch.regions), sk.num_joints if sk else 0), 3))
     if sk:
@@ -93,6 +131,17 @@ def render(arch, directory):
         base = panel(np.array([215, 218, 226]))
         summary.paste(base, ((index % 4)*SIZE, (index // 4)*SIZE))
         panels = [base]
+        if arch.measurements and name in ("front", "left", "oblique"):
+            measurement_view(arch, camera, base).save(directory / f"{name}_measurements.png")
+        for layer, points in markers.items():
+            dots = base.copy()
+            draw = ImageDraw.Draw(dots)
+            radius, color = (5, "#16dfbc") if layer == "handle" else (3, "#fcb555")
+            for i in points.values():
+                x, y = np.rint(q[i, :2]).astype(int)
+                if depth[y, x] - q[i, 2] <= np.ptp(v, axis=0).max() * .008:
+                    draw.ellipse((x-radius, y-radius, x+radius, y+radius), fill=color, outline="#152134")
+            dots.save(directory / f"{name}_{layer}.png")
         if sk:
             backdrop = panel(np.array([103, 110, 124]))
             layers = {key: backdrop.copy() for key in BONE_LAYERS}

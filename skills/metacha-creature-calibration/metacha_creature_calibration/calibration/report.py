@@ -14,9 +14,20 @@ def export_html(out, report):
             if (out / path).exists():
                 layers += (f'<a href="{path}" style="color:{color}">{label} · {key.title()}'
                            f'<img src="{path}" alt="{name} {label}"></a>')
+        for kind, points in report.get("markers", {}).items():
+            title = "区域手柄" if kind == "handle" else "精细标志点"
+            path = f"views/{name}_{kind}.png"
+            layers += (f'<a href="{path}">{title} · {len(points)}'
+                       f'<img src="{path}" alt="{name} {title}"></a>')
         opened = " open" if name == "front" else ""
         views += (f'<details{opened}><summary>{name}</summary><div class="bones">{layers}</div>'
                   f'<a href="views/{name}.png"><img src="views/{name}.png"></a></details>')
+    tapes = ""
+    if (out / "views/front_measurements.png").exists():
+        paths = [f"views/{name}_measurements.png" for name in ("front", "left", "oblique")]
+        tapes = ('<h2>测量线</h2><p>青色为截面围度，橙色为长度或宽度，粉色为轴向高度。'
+                 '显示包含背面的完整采样路径。围度沿三角网格切面闭合。</p><div class="bones">' +
+                 "".join(f'<a href="{path}"><img src="{path}" alt="测量线"></a>' for path in paths) + '</div>')
     regions = "".join(
         f'<tr><td>{escape(k)}</td><td>{r["components"]}</td><td>{r["coverage"]:.1%}</td>'
         f'<td>{r["tail_mass"]:.2%}</td><td>{r["peak_jump"]:.3f}</td><td>{r["edge"]}</td></tr>'
@@ -51,6 +62,7 @@ a{{color:#86bdfc}}p{{overflow-wrap:anywhere}}th{{background:#17283b}}
 <h2>视角与标记</h2><img src="views/overview.png">
 <p>三类骨骼分别绘制，连线按子关节分类。下方依次为灰模、分区、蒙皮和分区梯度。点击图片查看原图。</p>
 {views}
+{tapes}
 <h2>区域权重</h2><p>连通块统计半峰值以上的区域。覆盖率为权重达到 0.05 的顶点占比，弱权重占比为低于 0.05 的权重之和占本区总权重的比例。两项仅供诊断。</p>
 <table><tr><th>区域</th><th>连通块</th><th>覆盖率</th><th>弱权重占比</th><th>最大权重差</th><th>边端点</th></tr>{regions}</table>
 <h2>虚拟伸缩</h2><p>仅列出法线方向偏转超过 90° 的骨段。该项不能直接判定穿插。</p>

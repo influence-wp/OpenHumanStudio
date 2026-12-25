@@ -56,6 +56,15 @@ const tools={
 function repaint(){
   for(const view of [target,reference]) view.style(selected,$('display').value,visible);
 }
+function markerList(){
+  const layer=$('markerLayer').value, menu=$('landmarks'), prev=menu.value;
+  const items=Object.entries(state.landmarks).filter(([k])=>
+    layer?k.startsWith(layer+'.'):!k.startsWith('detail.')&&!k.startsWith('handle.'));
+  menu.replaceChildren(new Option('全部 · '+items.length,''),...items.map(([k,v])=>new Option(k+' · '+v,k)));
+  if(items.some(([k])=>k===prev))menu.value=prev;
+  target.markerLayer=layer;
+  target.marker=menu.value;
+}
 function list(){
   $('regions').replaceChildren();
   $('count').textContent=state.regions.length;
@@ -100,7 +109,7 @@ function apply(data){
   $('joint').replaceChildren(...state.joints.map(j=>new Option(j.name,j.name)));
   if(state.joints.some(j=>j.name===prev)) $('joint').value=prev;
   $('owner').replaceChildren(...state.regions.map(r=>new Option(r.name,r.name)));
-  $('landmarks').textContent=Object.entries(state.landmarks).map(([k,v])=>k+' · '+v).join('\n')||'暂无标记';
+  markerList();
   jointFields();list();repaint();
 }
 async function catalog(){
@@ -201,7 +210,9 @@ function bindPaint(){
       radius:Math.max(1,Math.round($('radius').value*cam.scale)),strength:$('strength').value/100};
     stroke=[];clear();
     if(tool==='landmark'){
-      params.name=await dialog('添加解剖标记','输入标记名称，同名标记将移动到新位置。','');
+      const layer=$('markerLayer').value;
+      const key=layer?layer+'.'+selected+(layer==='detail'?'.':''):'';
+      params.name=await dialog('标定表面点','同名标记将移动到新位置。精细点格式为 detail.区域.名称。',$('landmarks').value||key);
       if(!params.name)return;
     }
     await run(tool,params);
@@ -210,6 +221,9 @@ function bindPaint(){
 async function init(){
   target=new View($('target')); reference=new View($('compare'));
   target.peer=reference;reference.peer=target;
+  $('markerLayer').onchange=$('landmarks').onchange=()=>{
+    visible.add('mark');$('layers').lastChild.classList.add('active');markerList();repaint();
+  };
   for(const [key,[name,path]] of Object.entries(tools)){
     const b=button($('tools'),name,()=>setTool(key));
     b.dataset.key=key;

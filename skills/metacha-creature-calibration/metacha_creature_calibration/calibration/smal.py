@@ -64,6 +64,8 @@ def prepare_smal(dataset, evaluation, info):
         sample.world_joints[32] = sample.neutral_vertices[1850]
         info["registrations"][sample.sample_id]["jaw_radians"] = angle
     rebuild_orbits(dataset, evaluation)
+    # The prepared jaw pivot is exactly one registered vertex in every identity.
+    a.skeleton.surface_joint_vertex_map[32] = a.landmarks["jaw_pivot"]
     info["diagonal_changes"] = improve_diagonals(dataset)
 
 

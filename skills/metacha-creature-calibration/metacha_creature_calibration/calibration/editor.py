@@ -14,6 +14,7 @@ from ..core.specs import PatchSpec
 from ..core.validator import DatasetValidator
 from .checks import region_weights, validate_plan
 from .geometry import inspect_geometry
+from .face_landmarks import check_markers
 from .views import SIZE, VIEWS, project, raster
 
 
@@ -29,6 +30,7 @@ def snapshot(arch):
 def check(arch):
     DatasetValidator.validate_archetype(arch, require_skeleton=False).raise_if_invalid()
     validate_plan(arch)
+    check_markers(arch)
     if not arch.regions or any(not len(r.vertex_indices) for r in arch.regions):
         raise ValueError("请先为所有区域绘制权重")
     if np.any(region_weights(arch).sum(1) < .99):
@@ -133,7 +135,25 @@ class CalibrationEditor:
                 if not (0 <= x < SIZE and 0 <= y < SIZE) or ids[y, x] < 0:
                     raise ValueError("请选择网格表面")
                 tri = a.faces[ids[y, x]]
-                a.landmarks[name] = int(tri[np.linalg.norm(q[tri, :2]-[x, y], axis=1).argmin()])
+                index = int(tri[np.linalg.norm(q[tri, :2]-[x, y], axis=1).argmin()])
+                editable = a.domain == "face" and name.startswith(("handle.", "detail."))
+                old = a.landmarks.get(name)
+                if editable:
+                    mirror = a.symmetry_vertex_map
+                    if mirror is not None and old is not None:
+                        prefix = name.split(".")[0] + "."
+                        peer = next((k for k, i in a.landmarks.items()
+                                     if k.startswith(prefix) and i == mirror[old]), None)
+                        if peer == name:
+                            mid = tri[mirror[tri] == tri]
+                            if not len(mid):
+                                raise ValueError("中线点请选在对称轴上")
+                            index = int(mid[np.linalg.norm(q[mid, :2]-[x, y], axis=1).argmin()])
+                        elif peer:
+                            a.landmarks[peer] = int(mirror[index])
+                a.landmarks[name] = index
+                if editable and old is not None:
+                    check_markers(a)
                 return
             if op == "create":
                 a.regions.append(PatchSpec(name, np.array([], np.int32), np.array([], np.float32)))
@@ -161,6 +181,14 @@ class CalibrationEditor:
                 mapping = {old: name, "joint_"+old: "joint_"+name}
                 for m in a.measurements:
                     m.solve_regions = [mapping.get(x, x) for x in m.solve_regions]
+            if a.domain == "face":
+                for marker in list(a.landmarks):
+                    if marker == "handle." + old or marker.startswith(f"detail.{old}."):
+                        anchor = a.landmarks.pop(marker)
+                        if not deleting:
+                            parts = marker.split(".")
+                            parts[1] = name
+                            a.landmarks[".".join(parts)] = anchor
             if plan and old in plan.limits:
                 limit = plan.limits.pop(old)
                 if not deleting:

@@ -23,6 +23,18 @@ from .skinning import fix_joint_orients
 from .specs import SkeletonSpec
 
 
+def local_coordinates(vertices, targets, ids, ridge_lambda=1e-3):
+    """Nonnegative affine coordinates of one pivot on a candidate vertex neighbourhood."""
+    n, k = len(vertices), len(ids)
+    x = vertices[:, ids, :].transpose(0, 2, 1).reshape(n * 3, k)
+    y = targets.reshape(n * 3)
+    weight = float(np.sqrt(n) * 10.)
+    x_aug = np.vstack([x, np.full((1, k), weight), np.sqrt(ridge_lambda) * np.eye(k)])
+    y_aug = np.concatenate([y, np.array([weight]), np.zeros(k)])
+    w, _ = scipy.optimize.nnls(x_aug, y_aug)
+    return w / w.sum() if w.sum() > 1e-8 else np.full(k, 1.0 / k)
+
+
 @dataclass
 class JointEstimator:
     """Sparse linear joint regressor from canonical mesh vertices to world joint transforms."""
@@ -72,7 +84,7 @@ class JointEstimator:
         """Train sparse non-negative affine M_jv and M_jj from aligned (V_i, J_i) pairs.
 
         - Surface joints (in skeleton.surface_joint_vertex_map): exact 1.0 weight on bound vertex.
-        - Core joints: non-negative sum-to-1 weights over k nearest vertices (convex hull inside body!).
+        - Core joints: non-negative sum-to-1 weights over k nearest vertices.
         - Dependent joints: linear combination of parent & sibling core joints.
         """
         N, V, _ = vertices_dataset.shape
@@ -101,20 +113,8 @@ class JointEstimator:
             k = min(k_nearest_vertices, V)
             cand_v = np.argsort(dists)[:k]
 
-            # Solve min || sum_c w_c * V_{i, cand[c]} - J_{i, j} ||^2 + λ ||w||^2  s.t. w >= 0, sum(w) = 1
-            A = vertices_dataset[:, cand_v, :].transpose(0, 2, 1).reshape(N * 3, k)  # (3N, k)
-            b = joints_world_dataset[:, j_idx, :].reshape(N * 3)  # (3N,)
-
-            # Append soft affine sum-to-1 constraint & tiny ridge
-            sum_weight = float(np.sqrt(N) * 10.0)
-            A_aug = np.vstack([A, np.full((1, k), sum_weight), np.sqrt(ridge_lambda) * np.eye(k)])
-            b_aug = np.concatenate([b, np.array([sum_weight]), np.zeros(k)])
-            w, _ = scipy.optimize.nnls(A_aug, b_aug)
-            if w.sum() > 1e-8:
-                w = w / w.sum()
-            else:
-                w = np.full(k, 1.0 / k)
-            M_jv[cand_v, j_idx] = w.astype(np.float32)
+            M_jv[cand_v, j_idx] = local_coordinates(
+                vertices_dataset, joints_world_dataset[:, j_idx], cand_v, ridge_lambda)
 
         # 3) Dependent joints: regress from core/surface joints (parent + nearest core joints)
         base_predicted = np.einsum("nvc,vj->njc", vertices_dataset, M_jv)  # (N, J, 3)

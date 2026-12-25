@@ -64,6 +64,33 @@ class BodySculptExtensions:
     leg_length: float = 0.0
     hand_scale: float = 0.0
     foot_scale: float = 0.0
+    rib_span: float = 0.0
+    rib_depth: float = 0.0
+    waist_span: float = 0.0
+    waist_depth: float = 0.0
+    hip_span: float = 0.0
+    hip_depth: float = 0.0
+    head_width: float = 0.0
+    neck_width: float = 0.0
+    upperarm_width: float = 0.0
+    forearm_width: float = 0.0
+    thigh_width: float = 0.0
+    thigh_depth: float = 0.0
+    knee_width: float = 0.0
+    calf_width: float = 0.0
+    shin_depth: float = 0.0
+    ankle_width: float = 0.0
+    foot_width: float = 0.0
+    foot_length: float = 0.0
+    shoulder_height: float = 0.0
+    knee_height: float = 0.0
+    pelvis_height: float = 0.0
+    head_forward: float = 0.0
+    rib_forward: float = 0.0
+    waist_forward: float = 0.0
+    hip_forward: float = 0.0
+    knee_forward: float = 0.0
+    ankle_forward: float = 0.0
 
     # Breasts & Glutes (-1..+1; L/R pairs support independent or mirrored editing!)
     breast_size_l: float = 0.0
@@ -82,27 +109,7 @@ class BodySculptExtensions:
         return all(abs(float(v)) < 1e-5 for v in self.to_dict().values())
 
     def to_dict(self) -> Dict[str, float]:
-        return {
-            "head_scale": float(self.head_scale),
-            "neck_length": float(self.neck_length),
-            "shoulder_width": float(self.shoulder_width),
-            "torso_length": float(self.torso_length),
-            "arm_length": float(self.arm_length),
-            "leg_length": float(self.leg_length),
-            "hand_scale": float(self.hand_scale),
-            "foot_scale": float(self.foot_scale),
-            "breast_size_l": float(self.breast_size_l),
-            "breast_size_r": float(self.breast_size_r),
-            "breast_lift_l": float(self.breast_lift_l),
-            "breast_lift_r": float(self.breast_lift_r),
-            "breast_separation": float(self.breast_separation),
-            "breast_fullness_l": float(self.breast_fullness_l),
-            "breast_fullness_r": float(self.breast_fullness_r),
-            "glute_fullness_l": float(self.glute_fullness_l),
-            "glute_fullness_r": float(self.glute_fullness_r),
-            "glute_lift_l": float(self.glute_lift_l),
-            "glute_lift_r": float(self.glute_lift_r),
-        }
+        return {key: float(value) for key, value in vars(self).items()}
 
     def update(self, values: Dict[str, float]) -> None:
         for k, v in values.items():
@@ -138,6 +145,8 @@ def apply_body_sculpt_extensions(
     ext: BodySculptExtensions,
     surface_joint_vertex_map: Optional[Dict[int, int]] = None,
     up_axis: int = 1,
+    parent_indices=None,
+    skin_weights=None,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Apply smooth topology-agnostic bind-space proportions & breast/glute sculpt to BOTH mesh and joints.
 
@@ -161,21 +170,99 @@ def apply_body_sculpt_extensions(
         return j[idx].copy() if idx is not None else fallback.astype(np.float32)
 
     p_pelvis = _jp(["root", "pelvis", "hips"], np.array([0.0, y_min + 0.53 * H, 0.0]))
-    p_spine2 = _jp(["c_spine2", "spine_04", "spine2"], np.array([0.0, y_min + 0.72 * H, 0.0]))
-    p_neck = _jp(["c_neck", "neck_01", "neck"], np.array([0.0, y_min + 0.83 * H, 0.0]))
+    p_spine2 = _jp(["c_spine2", "spine_04", "spine2", "spine01"], np.array([0.0, y_min + 0.72 * H, 0.0]))
+    p_neck = _jp(["c_neck", "neck_01", "neck01", "neck"], np.array([0.0, y_min + 0.83 * H, 0.0]))
     p_head = _jp(["c_head", "head"], np.array([0.0, y_min + 0.88 * H, 0.0]))
-    p_sh_l = _jp(["l_uparm", "upperarm_l"], np.array([+0.19, y_min + 0.81 * H, 0.0]))
-    p_sh_r = _jp(["r_uparm", "upperarm_r"], np.array([-0.19, y_min + 0.81 * H, 0.0]))
-    p_wr_l = _jp(["l_wrist", "hand_l"], np.array([+0.62, y_min + 0.54 * H, 0.0]))
-    p_wr_r = _jp(["r_wrist", "hand_r"], np.array([-0.62, y_min + 0.54 * H, 0.0]))
-    p_hip_l = _jp(["l_upleg", "thigh_l"], np.array([+0.095, y_min + 0.52 * H, 0.0]))
-    p_hip_r = _jp(["r_upleg", "thigh_r"], np.array([-0.095, y_min + 0.52 * H, 0.0]))
-    p_foot_l = _jp(["l_foot", "foot_l"], np.array([+0.095, y_min + 0.05 * H, 0.0]))
-    p_foot_r = _jp(["r_foot", "foot_r"], np.array([-0.095, y_min + 0.05 * H, 0.0]))
+    p_sh_l = _jp(["l_uparm", "upperarm_l", "upperarm01.L"], np.array([+0.19, y_min + 0.81 * H, 0.0]))
+    p_sh_r = _jp(["r_uparm", "upperarm_r", "upperarm01.R"], np.array([-0.19, y_min + 0.81 * H, 0.0]))
+    p_wr_l = _jp(["l_wrist", "hand_l", "wrist.L"], np.array([+0.62, y_min + 0.54 * H, 0.0]))
+    p_wr_r = _jp(["r_wrist", "hand_r", "wrist.R"], np.array([-0.62, y_min + 0.54 * H, 0.0]))
+    p_hip_l = _jp(["l_upleg", "thigh_l", "upperleg01.L"], np.array([+0.095, y_min + 0.52 * H, 0.0]))
+    p_hip_r = _jp(["r_upleg", "thigh_r", "upperleg01.R"], np.array([-0.095, y_min + 0.52 * H, 0.0]))
+    p_foot_l = _jp(["l_foot", "foot_l", "foot.L"], np.array([+0.095, y_min + 0.05 * H, 0.0]))
+    p_foot_r = _jp(["r_foot", "foot_r", "foot.R"], np.array([-0.095, y_min + 0.05 * H, 0.0]))
 
     # Pack [verts; joints] so both deform identically through every smooth proportion field!
     V = len(v)
-    pts = np.concatenate([v, j], axis=0)  # (V + J, 3)
+    original = np.concatenate([v, j], axis=0)
+    pts = original.copy()
+
+    # A hanging arm and the flank can have the same projection onto the arm axis.
+    # Use the calibrated skin of the entire arm chain to keep those surfaces separate.
+    arm = None
+    roots = [_find_joint(joint_names, names) for names in (
+        ["l_uparm", "upperarm_l", "upperarm01.L"], ["r_uparm", "upperarm_r", "upperarm01.R"])]
+    if parent_indices is not None and skin_weights is not None and None not in roots:
+        chain = np.zeros(len(j), dtype=np.float32)
+        for i, parent in enumerate(parent_indices):
+            chain[i] = 1. if i in roots else chain[parent] if parent >= 0 else 0.
+        if np.any(chain):
+            arm = np.concatenate([skin_weights[:, chain > 0].sum(axis=1), chain]).clip(0., 1.)
+
+    x, y, z = original.T
+    # Sample all envelopes in the same fitted frame, independent of slider order.
+    for center, span, depth, forward in (
+        (p_spine2, ext.rib_span, ext.rib_depth, ext.rib_forward),
+        ((p_pelvis+p_spine2)*.5, ext.waist_span, ext.waist_depth, ext.waist_forward),
+        (p_pelvis, ext.hip_span, ext.hip_depth, ext.hip_forward),
+    ):
+        if span or depth or forward:
+            w = 1. - _smoothstep(0., .115*H, np.abs(y-center[1]))
+            w *= 1. - _smoothstep(.105*H, .175*H, np.abs(x))
+            if arm is not None:
+                w *= 1. - arm
+            pts[:, 0] += w * x * (.14*span)
+            pts[:, 2] += w * ((z-center[2]) * (.16*depth) + .02*H*forward)
+
+    if ext.head_width or ext.neck_width or ext.head_forward:
+        skull = _smoothstep(p_neck[1], p_head[1], y)
+        neck = _smoothstep(p_sh_l[1], p_neck[1], y) * (1. - skull)
+        pts[:, 0] += .16 * x * (skull*ext.head_width + neck*ext.neck_width)
+        pts[:, 2] += .02 * H * skull * ext.head_forward
+    if ext.shoulder_height:
+        w = _smoothstep(p_spine2[1]-.05*H, p_sh_l[1], y)
+        w *= _smoothstep(0., abs(float(p_sh_l[0])), np.abs(x))
+        w *= 1. - _smoothstep(p_sh_l[1], p_neck[1], y)
+        if arm is not None:
+            w += (1. - w)*arm
+        pts[:, 1] += .023 * H * ext.shoulder_height * w
+    if ext.upperarm_width or ext.forearm_width:
+        for side, shoulder, wrist, names in (
+            (1., p_sh_l, p_wr_l, ["l_loarm", "lowerarm_l", "lowerarm01.L"]),
+            (-1., p_sh_r, p_wr_r, ["r_loarm", "lowerarm_r", "lowerarm01.R"]),
+        ):
+            elbow = _jp(names, (shoulder+wrist)*.5)
+            influence = arm if arm is not None else _smoothstep(.1*H, .16*H, np.abs(x))
+            for start, end, width in ((shoulder, elbow, ext.upperarm_width), (elbow, wrist, ext.forearm_width)):
+                axis = end-start
+                t = ((original-start) @ axis) / max(float(axis @ axis), 1.e-8)
+                w = _smoothstep(-.05, .32, t) * (1. - _smoothstep(.65, 1.05, t))
+                radial = original-start-t[:, None]*axis
+                pts += (.25*width*w*influence*(side*x > 0.))[:, None]*radial
+
+    if any((ext.thigh_width, ext.knee_width, ext.calf_width, ext.ankle_width, ext.thigh_depth, ext.shin_depth,
+            ext.foot_width, ext.foot_length, ext.knee_height, ext.pelvis_height, ext.knee_forward, ext.ankle_forward)):
+        for side, hip, foot, names in (
+            (1., p_hip_l, p_foot_l, ["l_leg", "calf_l", "lowerleg01.L"]),
+            (-1., p_hip_r, p_foot_r, ["r_leg", "calf_r", "lowerleg01.R"]),
+        ):
+            knee = _jp(names, (hip+foot)*.5)
+            upper = _smoothstep(knee[1], hip[1], y)
+            lower = _smoothstep(foot[1], knee[1], y)
+            axis = foot + lower[:, None]*(knee-foot) + upper[:, None]*(hip-knee)
+            weight = _smoothstep(-.025*H, .025*H, side*x) * (1.-_smoothstep(hip[1], hip[1]+.10*H, y))
+            if arm is not None:
+                weight *= 1.-arm
+            mid = lower*(1.-upper)
+            thigh, calf = 4.*upper*(1.-upper), 4.*lower*(1.-lower)
+            ankle = 1.-_smoothstep(foot[1], foot[1]+.10*H, y)
+            sole = 1.-_smoothstep(foot[1]-.018*H, foot[1]+.022*H, y)
+            width = (ext.thigh_width*thigh + ext.calf_width*calf + ext.knee_width*mid**4
+                     + ext.ankle_width*(ankle-sole) + ext.foot_width*sole)
+            depth = ext.thigh_depth*thigh + ext.shin_depth*calf + ext.foot_length*sole
+            pts[:, 0] += .18*weight*width*(x-axis[:, 0])*_smoothstep(0., .04*H, np.abs(x))
+            pts[:, 1] += .028*H*weight*(mid*ext.knee_height + upper*ext.pelvis_height)
+            pts[:, 2] += weight*(.18*depth*(z-axis[:, 2]) + .018*H*(mid*ext.knee_forward + (1.-lower)*ext.ankle_forward))
 
     # 1) Leg Length: stretch vertically between ankle and hip socket, translating upper body smoothly
     if abs(ext.leg_length) > 1e-5:
@@ -200,7 +287,7 @@ def apply_body_sculpt_extensions(
     # 4) Head Scale: 3D uniform scale around head-neck pivot above neck
     if abs(ext.head_scale) > 1e-5:
         s_h = 1.0 + float(np.tanh(ext.head_scale * 0.85)) * 0.22
-        piv = pts[V + (_find_joint(joint_names, ["c_neck", "neck_01", "neck"]) or 0)].copy() if len(joint_names) else p_neck
+        piv = pts[V + (_find_joint(joint_names, ["c_neck", "neck_01", "neck01", "neck"]) or 0)].copy() if len(joint_names) else p_neck
         w = _smoothstep(piv[1] + 0.005, piv[1] + 0.075, pts[:, 1])
         pts += (w[:, None] * (s_h - 1.0)) * (pts - piv[None, :])
 
@@ -211,7 +298,10 @@ def apply_body_sculpt_extensions(
             1.0 - _smoothstep(p_neck[1] + 0.02 * H, p_head[1] + 0.01 * H, pts[:, 1])
         )
         w_x = _smoothstep(0.035, abs(float(p_sh_l[0])) + 0.02, np.abs(pts[:, 0]))
-        pts[:, 0] += np.sign(pts[:, 0]) * (w_y * w_x * d_sh)
+        weight = w_y * w_x
+        if arm is not None:
+            weight += arm * (1. - weight)
+        pts[:, 0] += np.sign(pts[:, 0]) * weight * d_sh
 
     # 6) Arm Length: stretch along each arm axis from shoulder to wrist (rigidly carrying hand!)
     if abs(ext.arm_length) > 1e-5:
@@ -220,11 +310,15 @@ def apply_body_sculpt_extensions(
             axis = p_wr - p_sh
             alen = max(float(np.linalg.norm(axis)), 0.1)
             u = axis / alen
-            rel = pts - p_sh[None, :]
+            rel = original - p_sh
             proj = rel @ u
-            perp = np.linalg.norm(rel - proj[:, None] * u[None, :], axis=1)
-            side_m = (pts[:, 0] * sgn > abs(float(p_sh[0])) * 0.65) & (perp < 0.16 * H)
-            w = _smoothstep(0.02, alen, proj) * side_m.astype(np.float32)
+            if arm is None:
+                perp = np.linalg.norm(rel - proj[:, None] * u, axis=1)
+                side_m = _smoothstep(.7, 1.25, rel[:, 0]*sgn/abs(float(p_sh[0]) or .1) + 1.)
+                side_m *= 1. - _smoothstep(.08*H, .15*H, perp)
+            else:
+                side_m = arm * (pts[:, 0] * sgn > 0.)
+            w = _smoothstep(0.02, alen, proj) * side_m
             pts += (w[:, None] * (f_arm * alen)) * u[None, :]
 
     # 7) Hand Scale: 3D uniform scale distal to each wrist
@@ -233,10 +327,14 @@ def apply_body_sculpt_extensions(
         for sgn, p_sh, p_wr in [(+1.0, p_sh_l, p_wr_l), (-1.0, p_sh_r, p_wr_r)]:
             u = p_wr - p_sh
             u /= max(float(np.linalg.norm(u)), 1e-5)
-            rel = pts - p_wr[None, :]
+            rel = original - p_wr
             proj = rel @ u
-            perp = np.linalg.norm(rel - proj[:, None] * u[None, :], axis=1)
-            w = _smoothstep(-0.02, 0.025, proj) * (perp < 0.14).astype(np.float32) * (pts[:, 0] * sgn > 0.20).astype(np.float32)
+            w = _smoothstep(-.014*H, .015*H, proj) * (x*sgn > 0.)
+            if arm is not None:
+                w *= arm
+            else:
+                perp = np.linalg.norm(rel-proj[:, None]*u, axis=1)
+                w *= 1. - _smoothstep(.085*H, .15*H, perp)
             pts += (w[:, None] * (s_ha - 1.0)) * rel
 
     # 8) Foot Scale: 3D uniform scale around each ankle below ankle+0.02m
@@ -492,10 +590,10 @@ def compute_aist_survey_metrics(
     hip_g, hip_w, hip_d = _slice_hull_girth(y0 + 0.495 * H, max_x=0.28)
 
     head_idx = _find_joint(joint_names, ["c_head", "head"])
-    neck_idx = _find_joint(joint_names, ["c_neck", "neck_01", "neck"])
-    sh_l = _find_joint(joint_names, ["l_uparm", "upperarm_l"])
-    sh_r = _find_joint(joint_names, ["r_uparm", "upperarm_r"])
-    hip_l = _find_joint(joint_names, ["l_upleg", "thigh_l"])
+    neck_idx = _find_joint(joint_names, ["c_neck", "neck_01", "neck01", "neck"])
+    sh_l = _find_joint(joint_names, ["l_uparm", "upperarm_l", "upperarm01.L"])
+    sh_r = _find_joint(joint_names, ["r_uparm", "upperarm_r", "upperarm01.R"])
+    hip_l = _find_joint(joint_names, ["l_upleg", "thigh_l", "upperleg01.L"])
     knee_l = _find_joint(joint_names, ["l_lowleg", "calf_l"])
 
     head_h = float(y1 - (world_joints[neck_idx, 1] + 0.03)) if neck_idx is not None else 0.23

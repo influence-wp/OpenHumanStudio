@@ -23,6 +23,7 @@ outputs/
 # IDE & OS files
 .vscode/
 .idea/
+.codex-attachments/
 .DS_Store
 Thumbs.db
 *.log

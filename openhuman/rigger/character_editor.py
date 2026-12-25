@@ -732,14 +732,14 @@ class CharacterEditor:
         pm = self.face_package.patch_model
         idx = pm.patch_names.index(patch_name)
         std = float(pm.patches[idx].pca_stds[mode_idx])
-        self.face_state.pca_weights[idx][mode_idx] = float(sigma_value) * max(std, 1e-4)
+        self.face_state.pca_weights[idx][mode_idx] = float(sigma_value) * std
         if symmetric and pm.patches[idx].symmetric_partner:
             p_name = pm.patches[idx].symmetric_partner
             if p_name in pm.patch_names and p_name != patch_name:
                 p_idx = pm.patch_names.index(p_name)
                 if mode_idx < len(self.face_state.pca_weights[p_idx]):
                     p_std = float(pm.patches[p_idx].pca_stds[mode_idx])
-                    self.face_state.pca_weights[p_idx][mode_idx] = float(sigma_value) * max(p_std, 1e-4)
+                    self.face_state.pca_weights[p_idx][mode_idx] = float(sigma_value) * p_std
         self._cached_face_rig = None
 
     def translate_face_gizmo(self, patch_name: str, delta_xyz: List[float], symmetric: bool = True) -> None:
