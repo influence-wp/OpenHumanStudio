@@ -223,7 +223,7 @@ class CreatureRetargetRequest(BaseModel):
     arkit_curves: Dict[str, float]
 
 
-def create_app(editor: CharacterEditor, export_dir: Path, profiles=None) -> FastAPI:
+def create_app(editor: CharacterEditor, export_dir: Path, profiles=None, metacha_dir=None) -> FastAPI:
     from .calibration import calibration_routes
     app = FastAPI(title="OpenHumanStudio v2 — 60 FPS Binary Character & RigLogic Studio")
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -245,9 +245,11 @@ def create_app(editor: CharacterEditor, export_dir: Path, profiles=None) -> Fast
         html = (STATIC_DIR / name).read_text(encoding="utf-8")
         return html.replace("data-calibration", "" if calibration.routes else 'style="display:none"')
 
-    if profiles:
-        from .metacha import metacha_routes
-        app.include_router(metacha_routes(profiles, _pack_mesh_binary))
+    if profiles or metacha_dir is not None:
+        from .metacha import discover, metacha_routes
+        if profiles is None:
+            profiles = discover(metacha_dir)
+        app.include_router(metacha_routes(profiles, _pack_mesh_binary, metacha_dir, export_dir))
 
     @app.get("/classic", response_class=HTMLResponse)
     def classic() -> str:
@@ -1321,8 +1323,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
 
-    from .metacha import discover
-    profiles = {} if any(x is not None for x in (args.body_model, args.face_model, args.creature_model)) else discover(args.metacha_dir)
+    explicit = any(x is not None for x in (args.body_model, args.face_model, args.creature_model))
     if args.body_model is None:
         args.body_model = "outputs/industrial_v2/models/body_model"
     if args.face_model is None:
@@ -1344,7 +1345,7 @@ def main() -> None:
         creature_package=creature_pkg,
         creature_retargeter=creature_ret,
     )
-    app = create_app(editor, Path(args.export_dir), profiles)
+    app = create_app(editor, Path(args.export_dir), metacha_dir=None if explicit else args.metacha_dir)
     # Replace the local Studio listener only after the new models have loaded.
     if args.host == "127.0.0.1" and args.port == 8080:
         for conn in psutil.net_connections(kind="tcp4"):

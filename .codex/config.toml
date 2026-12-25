@@ -1,0 +1,11 @@
+[mcp_servers.metacha]
+# Codex may start the bridge in a subdirectory. Resolve the trusted checkout once.
+command = "python"
+args = ["-I", "-c", """
+import os, subprocess, sys
+from pathlib import Path
+root = Path(subprocess.check_output(['git', 'rev-parse', '--show-toplevel'], encoding='utf-8').strip())
+python = root / '.venv' / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+sys.exit(subprocess.call([str(python), '-m', 'openhuman.studio_app.mcp_server'], cwd=root))
+"""]
+tool_timeout_sec = 120

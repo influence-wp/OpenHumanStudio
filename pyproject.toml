@@ -23,6 +23,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "httpx>=0.27"]
+mcp = ["mcp>=1.25,<2"]
 datasets = ["anny"]
 geometry = ["warp-lang>=1.10"]
 

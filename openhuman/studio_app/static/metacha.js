@@ -26,6 +26,7 @@ function regionLabel(k){
   return (side&&!$('mirror').checked?(side[1]==='l'?'左':'右'):'')+name(k.replace(/_[lr]$/,''));
 }
 let id,data,tab='measure',region,active,packet,preset='mean',accepted={},values={},history=[],busy=false,pending=null,version=0,reframe=false,fields=new Map();
+let revision,generation,reading=false,loading=0,recovery='';
 const limits=()=>data.limits[preset];
 const spec=k=>data.measures.find(m=>m.name===k.slice(8));
 const center=k=>k.startsWith('measure/')?data.defaults[preset][k.slice(8)]:0;
@@ -52,8 +53,8 @@ function remember(){
 }
 async function request(path,body){
   const r=await fetch('/api/metacha'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
-  if(!r.ok)throw Error((await r.json()).detail||'服务未响应');
-  if(!body)return r.json();
+  if(!r.ok)throw Object.assign(Error((await r.json()).detail||'服务未响应'),{status:r.status});
+  if(r.headers.get('content-type')?.includes('application/json'))return r.json();
   const buffer=await r.arrayBuffer(), [bytes,n,j]=new Uint32Array(buffer,0,3);
   const meta=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,12,bytes)));
   const offset=12+4*Math.ceil(bytes/4);
@@ -61,50 +62,97 @@ async function request(path,body){
 }
 function submit(fit=false){
   reframe ||= fit;
-  pending={id,version,preset,values:{...values},symmetric:$('mirror').checked};
+  pending={id,version:++version,preset,values:{...values},symmetric:$('mirror').checked};
   $('status').textContent='正在求解';$('export').disabled=true;
   if(!busy)drain();
+}
+function display(res,next){
+  packet=res;accepted={...next};values={...accepted};
+  $('loader').hidden=true;$('note').textContent='';
+  view.update(packet);
+  if(reframe)view.frame(tab==='face'?'head':'body');
+  reframe=false;
+  const q=packet.meta.quality;
+  $('qstate').textContent='通过';
+  $('quality').textContent='翻面 '+q.reversed+'　穿插 '+q.crossings+'　最大残差 '+q.max_error_mm.toFixed(2)+' mm';
+  $('meshInfo').textContent=(packet.vertices.length/3).toLocaleString()+' 顶点　'+data.parents.length+' 关节　'+data.body.length+' 身体区　'+data.face.length+' 面部区';
+  $('status').textContent='已就绪';
+  $('status').dataset.revision=revision;
+  if(!fields.size)rebuild();
+  sync();
 }
 async function drain(){
   busy=true;
   while(pending){
     const req=pending;pending=null;
     try{
-      const res=await request('/'+req.id+'/edit',{preset:req.preset,values:req.values,symmetric:req.symmetric});
-      if(req.version!==version||pending)continue;
-      packet=res;accepted={...req.values};values={...accepted};
-      $('loader').hidden=true;$('note').textContent='';
-      view.update(packet);
-      if(reframe)view.frame(tab==='face'?'head':'body');
-      reframe=false;
-      const q=packet.meta.quality;
-      $('qstate').textContent='通过';
-      $('quality').textContent='翻面 '+q.reversed+'　穿插 '+q.crossings+'　最大残差 '+q.max_error_mm.toFixed(2)+' mm';
-      $('meshInfo').textContent=(packet.vertices.length/3).toLocaleString()+' 顶点　'+data.parents.length+' 关节　'+data.body.length+' 身体区　'+data.face.length+' 面部区';
-      $('status').textContent='已就绪';
-      if(!fields.size)rebuild();
-      sync();
+      const res=await request('/'+req.id+'/edit?revision='+revision,{preset:req.preset,values:req.values,symmetric:req.symmetric});
+      // An intermediate drag sample can already be committed even when another is queued.
+      revision=res.meta.revision;
+      recovery='';
+      if(req.version!==version)continue;
+      display(res,req.values);
     }catch(error){
-      if(req.version!==version||pending)continue;
-      values={...accepted};$('note').textContent=error.message+'，已保留上次有效结果。';
+      if(error.status===409){
+        pending=null;recovery='其他编辑已生效，未覆盖该版本。';
+        $('status').textContent='编辑已更新，正在同步';
+        break;
+      }
+      if(req.version!==version)continue;
+      recovery=error.message+'，已保留上次有效结果。';
+      values={...accepted};$('note').textContent=recovery;
       $('status').textContent='已回退';
       if(!packet){$('loader').textContent=error.message;continue}
       sync();
     }
   }
   busy=false;$('export').disabled=!packet;
+  if(recovery)refresh();
+}
+function install(next,info){
+  if(id!==next){tab='measure';region=null;active=null}
+  id=next;packet=null;history=[];accepted={};values={};preset='mean';
+  $('undo').disabled=true;$('mirror').checked=true;
+  fields.clear();data=info;view.install(data);
 }
 async function load(next){
   const serial=++version;
-  id=next;packet=null;pending=null;history=[];fields.clear();accepted={};values={};
-  tab='measure';region=null;active=null;preset='mean';
-  $('undo').disabled=true;$('mirror').checked=true;
+  loading=serial;pending=null;
   $('loader').textContent='正在载入模型…';$('loader').hidden=false;
-  for(const k of ['presets','regions','parameters'])$(k).replaceChildren();
-  const info=await request('/'+id);
-  if(serial!==version)return;
-  data=info;
-  view.install(data);submit(true);
+  try{
+    const info=await request('/'+next);
+    if(serial!==version)return;
+    install(next,info);submit(true);
+  }finally{if(loading===serial)loading=0}
+}
+function interacting(){
+  return busy||loading||pending||document.querySelector('.param input:active,.param input[type=number]:focus');
+}
+async function refresh(){
+  if(reading||interacting()||document.hidden)return;
+  const serial=version;
+  reading=true;
+  try{
+    const state=await request('/live?since='+(recovery?'':revision||''));
+    if((state.revision===revision&&!recovery)||serial!==version||interacting())return;
+    const changed=state.profile!==id,replace=changed||generation!==state.generation;
+    const [info,res]=await Promise.all([
+      replace?request('/'+state.profile):null,
+      request('/live/mesh?revision='+state.revision),
+    ]);
+    if(serial!==version||interacting())return;
+    $('profile').replaceChildren(...state.profiles.map(p=>new Option(name(p.id),p.id)));
+    $('profile').value=state.profile;
+    reframe=changed||preset!==state.preset;
+    if(replace)install(state.profile,info);
+    else if(packet&&!recovery)remember();
+    revision=state.revision;generation=state.generation;
+    preset=state.preset;$('mirror').checked=state.symmetric;
+    fields.clear();display(res,state.values);$('export').disabled=false;
+    $('note').textContent=recovery;recovery='';
+  }catch(error){
+    if(error.status!==409&&!packet)failed(error);
+  }finally{reading=false}
 }
 function usePreset(p){
   remember();preset=p;values={};accepted={};active=null;fields.clear();
@@ -208,7 +256,7 @@ function sync(){
   $('selection').textContent=name(id)+'　/　'+name(preset)+'　/　已编辑 '+Object.keys(values).length+' 项';
   highlight();
 }
-$('profile').onchange=()=>load($('profile').value).catch(failed);
+$('profile').onchange=()=>load($('profile').value).catch(error=>{recovery=error.message;refresh()});
 $('undo').onclick=()=>{
   if(!history.length)return;
   const item=history.pop();
@@ -240,9 +288,6 @@ $('mirror').onchange=()=>{
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>navigate(b.dataset.tab,null));
 view.onPick((mode,r)=>navigate(mode,$('mirror').checked?r.replace(/_r$/,'_l'):r));
 function failed(e){$('loader').hidden=false;$('loader').textContent=e.message;$('status').textContent='载入失败'}
-try{
-  const catalog=await request('');
-  for(const p of catalog.profiles)$('profile').add(new Option(name(p.id),p.id));
-  $('profile').value=catalog.default;
-  await load(catalog.default);
-}catch(e){failed(e)}
+await refresh();
+setInterval(refresh,1000);
+document.addEventListener('visibilitychange',refresh);

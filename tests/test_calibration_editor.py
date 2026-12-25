@@ -77,3 +77,31 @@ def test_shared_api(tmp_path):
     assert saved["asset"] != state["asset"]
     path = tmp_path/"outputs"/saved["asset"]/"archetype_meta.json"
     assert json.loads(path.read_text())["name"] == "creature"
+
+
+def test_mcp_calibration_versions(tmp_path, monkeypatch):
+    pytest.importorskip("mcp")
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from openhuman.studio_app import mcp_server as bridge
+
+    template().save(tmp_path / "outputs" / "sample")
+    app = FastAPI()
+    app.include_router(calibration_routes(tmp_path))
+    with TestClient(app, base_url="http://testserver/api/") as studio:
+        monkeypatch.setattr(bridge, "client", studio)
+        assert bridge.calibration_assets("sample")["assets"] == ["sample"]
+        start = bridge.calibration_state()
+        assert start["saved"] and start["regions"] == ["base"]
+        change = bridge.calibration_command(start["revision"], "rename", {"region": "base", "name": "shell"})
+        assert not change["saved"] and bridge.calibration_state()["regions"] == ["shell"]
+        with pytest.raises(ValueError, match="409"):
+            bridge.calibration_command(start["revision"], "save")
+        with pytest.raises(ValueError, match="422"):
+            bridge.calibration_command(change["revision"], "open", {"asset": "sample"})
+        report = bridge.calibration_command(change["revision"], "validate")
+        assert report["uncovered"] == report["crossings"] == 0
+        saved = bridge.calibration_command(change["revision"], "save")
+        assert saved["saved"] and saved["asset"].startswith("calibration/versions/")
+        original = bridge.calibration_command(saved["revision"], "open", {"asset": "sample"})
+        assert original["regions"] == ["base"]

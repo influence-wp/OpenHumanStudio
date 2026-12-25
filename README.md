@@ -6,6 +6,8 @@
 
 ## MetaCha 标定与训练
 
+[MetaCha MCP 使用与验证](docs/metacha-mcp.md) 支持在运行中的 Studio 内查询、批量捏形、重载训练结果、导出与恢复角色、编辑标定资产。浏览器共享当前角色，负责三维视觉复核和交互测试。
+
 [`/metacha-creature-calibration`](skills/metacha-creature-calibration/SKILL.md) 位于同一个 Git 仓库，拥有独立的 Python 包、命令行、标定编辑器和测试。可以单独复制整个 [Skill 目录](skills/metacha-creature-calibration) 并安装。它负责区域与骨骼标定、蒙皮检查及身脸配准审查。已有绑定直接使用，局部缺骨时只补对应部位，例如 SMAL 头部的 20 根带权重贴表骨。裸网格初始绑定是可选步骤。MetaCha 负责训练、测量和捏形。
 
 从源码运行时，准备步骤优先使用仓库内的 Skill。已安装的训练器也可以只接收 [文件包](skills/metacha-creature-calibration/references/handoff.md)，训练和捏形都无需安装 Skill。以下命令在项目根目录执行。
